@@ -1,0 +1,2511 @@
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>만능 메모장 | You-틸리티</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E📝%3C/text%3E%3C/svg%3E" />
+
+  <!-- Pretendard Font -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    :root {
+      --bg-deep: #070A12;
+      --surface-1: rgba(13, 18, 30, 0.86);
+      --surface-2: rgba(20, 27, 45, 0.92);
+      --border-subtle: rgba(148, 163, 184, 0.14);
+      --editor-font-size: 16px;
+      color-scheme: dark;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-deep);
+      color: #F1F5F9;
+      overflow: hidden;
+    }
+
+    /* 은은한 네온 오로라 배경 광원 (시선 방해 최소화) */
+    .aurora-bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(circle at 18% 0%, rgba(34, 211, 238, 0.11) 0%, transparent 45%),
+        radial-gradient(circle at 84% 0%, rgba(244, 114, 182, 0.10) 0%, transparent 45%),
+        radial-gradient(circle at 50% 100%, rgba(99, 102, 241, 0.08) 0%, transparent 50%);
+    }
+
+    .brand-gradient {
+      background: linear-gradient(90deg, #38BDF8 0%, #A78BFA 55%, #F472B6 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    /* 앱 전체 쉘 (모바일 100dvh 대응) */
+    .app-shell {
+      position: relative;
+      z-index: 1;
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* 슬림 커스텀 스크롤바 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.55);
+    }
+
+    /* 좌측 사이드바 전환 */
+    .memo-sidebar {
+      width: 268px;
+      min-width: 268px;
+      background: rgba(10, 14, 24, 0.82);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-right: 1px solid var(--border-subtle);
+      transition: margin-left 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+    }
+
+    @media (min-width: 768px) {
+      .memo-sidebar.collapsed {
+        margin-left: -268px;
+        opacity: 0;
+        pointer-events: none;
+      }
+    }
+
+    @media (max-width: 767px) {
+      .memo-sidebar {
+        position: fixed;
+        top: 52px;
+        bottom: 0;
+        left: 0;
+        z-index: 40;
+        width: 280px;
+        max-width: 84vw;
+        transform: translateX(-100%);
+        box-shadow: 16px 0 40px rgba(0, 0, 0, 0.65);
+      }
+      .memo-sidebar.mobile-open {
+        transform: translateX(0);
+      }
+    }
+
+    /* 메모 리스트 아이템 */
+    .memo-item {
+      border: 1px solid transparent;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .memo-item:hover {
+      background: rgba(30, 41, 59, 0.55);
+    }
+    .memo-item.active {
+      background: rgba(30, 41, 59, 0.85);
+      border-color: rgba(56, 189, 248, 0.32);
+    }
+    .memo-item .item-actions {
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+    .memo-item:hover .item-actions,
+    .memo-item.active .item-actions,
+    .memo-item:focus-within .item-actions {
+      opacity: 1;
+    }
+
+    /* 에디터 본문 */
+    #memoBody {
+      font-size: var(--editor-font-size);
+      line-height: 1.78;
+      caret-color: #38BDF8;
+      resize: none;
+    }
+    #memoBody::placeholder,
+    #memoTitle::placeholder {
+      color: rgba(148, 163, 184, 0.35);
+    }
+
+    /* 마크다운 / 체크 미리보기 스타일 */
+    .preview-prose {
+      font-size: var(--editor-font-size);
+      line-height: 1.8;
+      color: #E2E8F0;
+      word-break: break-word;
+    }
+    .preview-prose h1 { font-size: 1.55em; font-weight: 800; color: #F8FAFC; margin: 0.7em 0 0.35em; letter-spacing: -0.02em; }
+    .preview-prose h2 { font-size: 1.3em; font-weight: 700; color: #F1F5F9; margin: 0.65em 0 0.3em; }
+    .preview-prose h3 { font-size: 1.12em; font-weight: 700; color: #E2E8F0; margin: 0.55em 0 0.25em; }
+    .preview-prose strong { color: #FFFFFF; font-weight: 700; }
+    .preview-prose em { color: #CBD5E1; font-style: italic; }
+    .preview-prose del { color: #64748B; text-decoration: line-through; }
+    .preview-prose code {
+      font-family: 'JetBrains Mono', 'Consolas', 'D2Coding', monospace;
+      font-size: 0.88em;
+      background: rgba(30, 41, 59, 0.9);
+      color: #67E8F9;
+      padding: 0.12em 0.42em;
+      border-radius: 5px;
+      border: 1px solid rgba(56, 189, 248, 0.2);
+    }
+    .preview-prose blockquote {
+      border-left: 3px solid #38BDF8;
+      padding-left: 12px;
+      margin: 6px 0;
+      color: #94A3B8;
+    }
+    .preview-prose hr {
+      border: none;
+      border-top: 1px solid rgba(148, 163, 184, 0.2);
+      margin: 14px 0;
+    }
+    .preview-prose a {
+      color: #38BDF8;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .preview-prose a:hover {
+      color: #7DD3FC;
+    }
+    .preview-check-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 3px 0;
+    }
+    .preview-check-box {
+      width: 18px;
+      height: 18px;
+      margin-top: 4px;
+      border-radius: 5px;
+      border: 1.6px solid rgba(56, 189, 248, 0.65);
+      background: rgba(15, 23, 42, 0.9);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.14s ease;
+    }
+    .preview-check-box.checked {
+      background: #10B981;
+      border-color: #10B981;
+      color: #020617;
+    }
+    .preview-line-calc {
+      display: inline-flex;
+      align-items: center;
+      margin-left: 10px;
+      padding: 1px 8px;
+      border-radius: 9999px;
+      font-size: 0.8em;
+      font-weight: 700;
+      font-family: 'JetBrains Mono', 'Consolas', monospace;
+      color: #67E8F9;
+      background: rgba(6, 182, 212, 0.14);
+      border: 1px solid rgba(34, 211, 238, 0.28);
+      cursor: pointer;
+      vertical-align: middle;
+    }
+
+    /* 드래그 앤 드롭 오버레이 */
+    .drop-active-ring {
+      box-shadow: inset 0 0 0 2px rgba(34, 211, 238, 0.75);
+      background: rgba(14, 116, 144, 0.06);
+    }
+
+    /* 통합 메뉴 팝오버 */
+    .menu-popover {
+      background: rgba(13, 18, 32, 0.96);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.72), 0 0 24px rgba(56, 189, 248, 0.08);
+      transform-origin: top right;
+      animation: menuIn 0.14s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes menuIn {
+      from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .menu-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 12px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #E2E8F0;
+      text-align: left;
+      transition: background-color 0.12s ease, color 0.12s ease;
+    }
+    .menu-item:hover {
+      background: rgba(51, 65, 85, 0.65);
+      color: #FFFFFF;
+    }
+
+    /* 인쇄/PDF 전용 깔끔한 화이트 테마 */
+    @media print {
+      html, body, .app-shell {
+        height: auto !important;
+        overflow: visible !important;
+        background: #FFFFFF !important;
+        color: #111827 !important;
+      }
+      .aurora-bg, header, aside, footer, #mobileBackdrop, #moreMenu, #smartBar, #toastContainer, #lockOverlay, #modalOverlay, #lightboxOverlay, .no-print {
+        display: none !important;
+      }
+      #editorScrollArea {
+        overflow: visible !important;
+        padding: 0 !important;
+      }
+      #memoTitle {
+        color: #0F172A !important;
+        font-size: 24px !important;
+        margin-bottom: 12px !important;
+      }
+      #memoBody {
+        color: #1E293B !important;
+        height: auto !important;
+        overflow: visible !important;
+      }
+      .preview-prose, .preview-prose h1, .preview-prose h2, .preview-prose h3, .preview-prose strong {
+        color: #0F172A !important;
+      }
+      .preview-line-calc {
+        color: #0369A1 !important;
+        border-color: #BAE6FD !important;
+        background: #F0F9FF !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="aurora-bg" aria-hidden="true"></div>
+
+  <div class="app-shell">
+
+    <!-- ==================== 초슬림 상단 헤더 (최소 버튼) ==================== -->
+    <header class="shrink-0 h-[52px] px-3 sm:px-4 border-b border-slate-800/70 bg-[#080C16]/80 backdrop-blur-md flex items-center justify-between gap-2 relative z-30">
+      <!-- 좌측: 대시보드 이동 + 목록 토글 + 타이틀 -->
+      <div class="flex items-center gap-1.5 min-w-0">
+        <a
+          href="./index.html"
+          title="You-틸리티 대시보드로 돌아가기"
+          aria-label="대시보드로 돌아가기"
+          class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 transition shrink-0"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+        </a>
+
+        <button
+          id="sidebarToggleBtn"
+          type="button"
+          onclick="toggleSidebar()"
+          title="메모 목록 열기/접기"
+          aria-label="메모 목록 열기/접기"
+          class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800/80 transition shrink-0"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h12M4 18h16" />
+          </svg>
+        </button>
+
+        <div class="flex items-center gap-1.5 pl-1 min-w-0 select-none">
+          <span class="text-sm font-extrabold tracking-tight brand-gradient hidden sm:inline">You-틸리티</span>
+          <span class="text-slate-700 text-xs hidden sm:inline">/</span>
+          <span class="text-sm font-bold text-slate-200 truncate">만능 메모장</span>
+        </div>
+      </div>
+
+      <!-- 우측: 새 메모(+) · 통합 메뉴(⋯) 단 2개만 노출 -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button
+          id="newMemoBtn"
+          type="button"
+          onclick="createNewMemo()"
+          title="새 메모 (Alt+N)"
+          aria-label="새 메모 작성"
+          class="h-8 px-3 rounded-lg bg-gradient-to-r from-cyan-500/20 to-pink-500/20 hover:from-cyan-500/30 hover:to-pink-500/30 border border-cyan-400/30 text-cyan-200 hover:text-white text-xs font-bold flex items-center gap-1 transition"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+          <span>새 메모</span>
+        </button>
+
+        <div class="relative">
+          <button
+            id="moreMenuBtn"
+            type="button"
+            onclick="toggleMoreMenu(event)"
+            title="도구 및 설정"
+            aria-label="더보기 메뉴"
+            aria-expanded="false"
+            class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-800/90 border border-transparent hover:border-slate-700/80 transition"
+          >
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+              <circle cx="5" cy="12" r="1.8" />
+              <circle cx="12" cy="12" r="1.8" />
+              <circle cx="19" cy="12" r="1.8" />
+            </svg>
+          </button>
+
+          <!-- 통합 팝오버 메뉴 (모든 부가 기능 1곳 수납) -->
+          <div id="moreMenu" class="hidden menu-popover absolute right-0 mt-2 w-64 rounded-2xl p-2 z-50">
+            <!-- 섹션 1: 보기 & 입력 -->
+            <div class="px-2 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">보기 · 입력</div>
+            <button type="button" class="menu-item" onclick="togglePreviewMode(); closeMoreMenu();">
+              <span id="menuPreviewLabel">미리보기 · 체크 모드</span>
+              <span class="text-[11px] text-slate-500 font-mono">Ctrl+E</span>
+            </button>
+            <button type="button" class="menu-item" onclick="toggleVoiceInput(); closeMoreMenu();">
+              <span id="menuVoiceLabel">음성 받아쓰기</span>
+              <span class="text-[11px] text-cyan-400/80">MIC</span>
+            </button>
+            <button type="button" class="menu-item" onclick="insertChecklistItem(); closeMoreMenu();">
+              <span>체크리스트 추가</span>
+              <span class="text-[11px] text-slate-500 font-mono">- [ ]</span>
+            </button>
+
+            <!-- 글자 크기 3단 인라인 선택 -->
+            <div class="flex items-center justify-between px-3 py-1.5 text-[13px] text-slate-300">
+              <span>글자 크기</span>
+              <div class="inline-flex rounded-lg bg-slate-900/90 border border-slate-700/70 p-0.5 text-[11px]">
+                <button type="button" data-font="14" onclick="setEditorFontSize(14)" class="font-size-btn px-2 py-0.5 rounded-md text-slate-400 hover:text-white">작게</button>
+                <button type="button" data-font="16" onclick="setEditorFontSize(16)" class="font-size-btn px-2 py-0.5 rounded-md text-slate-400 hover:text-white">보통</button>
+                <button type="button" data-font="19" onclick="setEditorFontSize(19)" class="font-size-btn px-2 py-0.5 rounded-md text-slate-400 hover:text-white">크게</button>
+              </div>
+            </div>
+
+            <div class="my-1.5 border-t border-slate-800/90"></div>
+
+            <!-- 섹션 2: 텍스트 깔끔 정리 -->
+            <div class="px-2 pt-0.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">빠른 도구</div>
+            <button type="button" class="menu-item" onclick="copyCurrentMemo(); closeMoreMenu();">
+              <span>전체 내용 복사</span>
+              <span class="text-[11px] text-slate-500">복사</span>
+            </button>
+
+            <button type="button" class="menu-item" onclick="toggleCleanSubmenu(event)">
+              <span>텍스트 깔끔 정리</span>
+              <span id="cleanSubArrow" class="text-[11px] text-slate-500 transition-transform">▸</span>
+            </button>
+            <div id="cleanSubmenu" class="hidden pl-2 pr-1 py-1 space-y-0.5 bg-slate-900/60 rounded-xl my-1 border border-slate-800/80">
+              <button type="button" class="menu-item !py-1.5 !text-xs" onclick="applyTextClean('blankLines'); closeMoreMenu();"><span>빈 줄 정리</span></button>
+              <button type="button" class="menu-item !py-1.5 !text-xs" onclick="applyTextClean('dedupe'); closeMoreMenu();"><span>중복 줄 제거</span></button>
+              <button type="button" class="menu-item !py-1.5 !text-xs" onclick="applyTextClean('sort'); closeMoreMenu();"><span>가나다순 정렬</span></button>
+              <button type="button" class="menu-item !py-1.5 !text-xs" onclick="applyTextClean('joinLines'); closeMoreMenu();"><span>줄바꿈 한 줄로 합치기</span></button>
+              <button type="button" class="menu-item !py-1.5 !text-xs" onclick="applyTextClean('formatJson'); closeMoreMenu();"><span>JSON 예쁘게 정렬</span></button>
+            </div>
+
+            <button type="button" class="menu-item" onclick="openLockModal(); closeMoreMenu();">
+              <span id="menuLockLabel">비밀 메모 잠금</span>
+              <span class="text-[11px] text-amber-300/80">AES</span>
+            </button>
+
+            <div class="my-1.5 border-t border-slate-800/90"></div>
+
+            <!-- 섹션 3: 내보내기 & 백업 -->
+            <div class="px-2 pt-0.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">저장 · 백업</div>
+            <div class="grid grid-cols-3 gap-1 px-1 pb-1">
+              <button type="button" onclick="exportCurrentMemo('txt'); closeMoreMenu();" class="py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-300 hover:text-white transition">.txt</button>
+              <button type="button" onclick="exportCurrentMemo('md'); closeMoreMenu();" class="py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-300 hover:text-white transition">.md</button>
+              <button type="button" onclick="printCurrentMemo(); closeMoreMenu();" class="py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-300 hover:text-white transition">인쇄</button>
+            </div>
+            <button type="button" class="menu-item" onclick="exportAllBackup(); closeMoreMenu();">
+              <span>전체 백업 저장 (.json)</span>
+            </button>
+            <button type="button" class="menu-item" onclick="triggerImportBackup(); closeMoreMenu();">
+              <span>백업 파일 불러오기</span>
+            </button>
+
+            <div class="my-1.5 border-t border-slate-800/90"></div>
+            <button type="button" class="menu-item !text-rose-400 hover:!bg-rose-950/50 hover:!text-rose-300" onclick="deleteCurrentMemo(); closeMoreMenu();">
+              <span>현재 메모 삭제</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- 숨김 파일 입력 (백업 복원 전용) -->
+    <input id="backupImportInput" type="file" accept=".json,application/json" class="hidden" onchange="handleBackupImport(this.files)" />
+
+    <!-- ==================== 메인 워크스페이스 (사이드바 + 순수 캔버스) ==================== -->
+    <div class="flex-1 flex min-h-0 relative overflow-hidden">
+
+      <!-- 모바일 사이드바 백드롭 -->
+      <div id="mobileBackdrop" onclick="closeMobileSidebar()" class="hidden fixed inset-0 top-[52px] bg-black/60 backdrop-blur-[2px] z-30 md:hidden"></div>
+
+      <!-- 좌측 미니멀 메모 목록 사이드바 -->
+      <aside id="memoSidebar" class="memo-sidebar flex flex-col h-full shrink-0">
+        <!-- 슬림 검색창 1개 -->
+        <div class="p-3 border-b border-slate-800/60">
+          <div class="relative flex items-center">
+            <svg class="w-3.5 h-3.5 text-slate-500 absolute left-3 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input
+              id="searchInput"
+              type="text"
+              placeholder="메모 검색..."
+              autocomplete="off"
+              class="w-full pl-8 pr-7 py-1.5 rounded-lg bg-slate-900/90 border border-slate-800/90 focus:border-cyan-500/50 text-xs text-slate-200 placeholder-slate-500 focus:outline-none transition"
+            />
+            <button
+              id="clearSearchBtn"
+              type="button"
+              onclick="clearSearch()"
+              aria-label="검색 초기화"
+              class="hidden absolute right-2 text-slate-500 hover:text-slate-200 text-xs px-1"
+            >✕</button>
+          </div>
+        </div>
+
+        <!-- 메모 리스트 -->
+        <div id="memoList" class="flex-1 overflow-y-auto p-2 space-y-1"></div>
+
+        <!-- 사이드바 하단 미니 카운트 -->
+        <div class="px-3.5 py-2 border-t border-slate-800/50 text-[11px] text-slate-500 flex items-center justify-between">
+          <span id="sidebarMemoCount">메모 0개</span>
+          <span class="text-slate-600">로컬 저장</span>
+        </div>
+      </aside>
+
+      <!-- 중앙 순수 글쓰기 캔버스 -->
+      <main id="editorDropArea" class="flex-1 flex flex-col min-w-0 min-h-0 relative transition-colors">
+
+        <!-- 잠금 메모 복호화 오버레이 (잠긴 메모일 때만 표시) -->
+        <div id="lockOverlay" class="hidden absolute inset-0 z-20 bg-[#070A12]/95 backdrop-blur-md flex items-center justify-center p-6">
+          <div class="w-full max-w-xs text-center space-y-4">
+            <div class="w-12 h-12 mx-auto rounded-2xl bg-slate-900 border border-slate-700/80 flex items-center justify-center text-amber-300 shadow-lg">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+              </svg>
+            </div>
+            <div>
+              <h2 id="lockedMemoTitle" class="text-base font-bold text-white truncate">잠긴 메모</h2>
+              <p class="text-xs text-slate-400 mt-1">AES-256으로 암호화된 메모입니다.</p>
+            </div>
+            <form onsubmit="handleUnlockSubmit(event)" class="space-y-2.5">
+              <input
+                id="unlockPasswordInput"
+                type="password"
+                placeholder="비밀번호 입력"
+                autocomplete="current-password"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700/90 focus:border-cyan-400 text-sm text-white text-center focus:outline-none"
+              />
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-500 hover:brightness-110 text-slate-950 font-extrabold text-xs transition">
+                잠금 해제
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <!-- 에디터 스크롤 영역 -->
+        <div id="editorScrollArea" class="flex-1 overflow-y-auto px-5 sm:px-10 md:px-14 pt-7 sm:pt-10 pb-6">
+          <div class="max-w-[760px] mx-auto w-full flex flex-col min-h-full">
+
+            <!-- 제목 입력 (순수 텍스트, 테두리 없음) -->
+            <input
+              id="memoTitle"
+              type="text"
+              placeholder="제목 없음"
+              autocomplete="off"
+              class="w-full bg-transparent text-2xl sm:text-[28px] font-extrabold tracking-tight text-white focus:outline-none mb-4 shrink-0"
+            />
+
+            <!-- 본문 편집 영역 (기본 · 내용에 따라 높이 자동 확장) -->
+            <textarea
+              id="memoBody"
+              placeholder="자유롭게 메모하세요...&#10;&#10;· 계산식 입력 시 자동 계산 (예: 점심 12,000 + 커피 4,500 * 2)&#10;· [] 입력 후 스페이스 → 체크리스트&#10;· 스크린샷 Ctrl+V 또는 파일 드래그 지원"
+              spellcheck="false"
+              class="w-full min-h-[360px] overflow-hidden bg-transparent text-slate-200 focus:outline-none"
+            ></textarea>
+
+            <!-- 마크다운 · 체크 미리보기 영역 (전환 시에만 표시) -->
+            <div id="memoPreview" class="hidden preview-prose flex-1 min-h-[340px] pb-8"></div>
+
+            <!-- 첨부 이미지 스트립 (이미지가 있을 때만 자동 표시) -->
+            <div id="imageAttachmentsBar" class="hidden mt-5 pt-4 border-t border-slate-800/60 no-print">
+              <div id="imageAttachmentsList" class="flex flex-wrap gap-2.5"></div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- 스마트 자동 감지 바 (수식 / 링크 / 전화 / 계좌 / 체크리스트가 있을 때만 스르륵 자동 표시) -->
+        <div id="smartBar" class="hidden shrink-0 px-4 sm:px-8 py-2 border-t border-slate-800/60 bg-[#0A0F1D]/85 backdrop-blur-md">
+          <div id="smartBarContent" class="max-w-[760px] mx-auto flex items-center gap-2 overflow-x-auto text-xs whitespace-nowrap"></div>
+        </div>
+
+        <!-- 초슬림 하단 상태바 (텍스트 1줄) -->
+        <footer class="shrink-0 h-8 px-4 sm:px-6 border-t border-slate-800/50 bg-[#070B14]/90 flex items-center justify-between gap-3 text-[11px] text-slate-500 select-none">
+          <div class="flex items-center gap-2 min-w-0">
+            <span id="saveStatusDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400/80 shrink-0"></span>
+            <span id="saveStatusText" class="truncate">자동 저장됨</span>
+            <button
+              id="voiceStopPill"
+              type="button"
+              onclick="stopVoiceInput()"
+              class="hidden items-center gap-1.5 px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-300 font-semibold"
+            >
+              <span class="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse"></span>
+              <span>듣는 중 · 중지</span>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-3 shrink-0">
+            <span id="modeBadge" class="hidden text-cyan-400 font-semibold cursor-pointer hover:underline" onclick="togglePreviewMode()">미리보기</span>
+            <span id="memoStats" class="font-mono text-slate-500">0자</span>
+          </div>
+        </footer>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- 잠금 설정 / 해제 모달 -->
+  <div id="modalOverlay" onclick="if(event.target===this) closeLockModal();" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm items-center justify-center p-4">
+    <div class="w-full max-w-sm rounded-2xl bg-[#0F1524] border border-slate-700/80 p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-2">
+        <h3 id="lockModalTitle" class="text-sm font-extrabold text-white">비밀 메모 잠금</h3>
+        <button type="button" onclick="closeLockModal()" class="text-slate-400 hover:text-white text-sm px-1">✕</button>
+      </div>
+      <p id="lockModalDesc" class="text-xs text-slate-400 leading-relaxed mb-4">
+        비밀번호를 설정하면 브라우저 내부에서 AES-256으로 암호화됩니다. 비밀번호 분실 시 복구할 수 없습니다.
+      </p>
+      <form onsubmit="handleLockModalSubmit(event)" class="space-y-3">
+        <input
+          id="lockPwdInput"
+          type="password"
+          placeholder="비밀번호 (4자 이상)"
+          class="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 focus:border-cyan-400 text-sm text-white focus:outline-none"
+        />
+        <input
+          id="lockPwdConfirmInput"
+          type="password"
+          placeholder="비밀번호 확인"
+          class="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 focus:border-cyan-400 text-sm text-white focus:outline-none"
+        />
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeLockModal()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300">취소</button>
+          <button id="lockModalConfirmBtn" type="submit" class="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-xs font-extrabold text-slate-950">잠금 설정</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 첨부 이미지 확대 라이트박스 -->
+  <div id="lightboxOverlay" onclick="closeLightbox()" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm items-center justify-center p-4 cursor-zoom-out">
+    <img id="lightboxImg" src="" alt="첨부 이미지 원본" class="max-w-full max-h-[90vh] rounded-xl shadow-2xl border border-slate-700/60" />
+  </div>
+
+  <!-- 토스트 알림 컨테이너 -->
+  <div id="toastContainer" class="fixed bottom-11 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    /* ============================================================================
+     *  You-틸리티 12. 만능 메모장 (smart-memo.html)
+     *  - 미니멀 UI: 불필요한 버튼 제거, 순수 글쓰기 중심 + 통합 메뉴(⋯) 1곳 수납
+     *  - 스마트 엔진: 안전한 인라인 수식 계산기, 자동 체크리스트, 링크·전화·계좌 감지
+     *  - 로컬 영속성: localStorage(메모) + IndexedDB(첨부 이미지) + AES-GCM 잠금
+     * ============================================================================ */
+
+    const STORAGE_KEY = "youtility_smart_memo_v1";
+    const PREF_KEY = "youtility_smart_memo_pref_v1";
+    const IDB_NAME = "YouTilitySmartMemoDB";
+    const IDB_STORE = "images";
+
+    // ---------------- 전역 앱 상태 ----------------
+    const state = {
+      memos: [],
+      activeId: null,
+      searchQuery: "",
+      previewMode: false,
+      sidebarCollapsed: false,
+      fontSize: 16,
+      // 잠긴 메모의 세션 내 임시 복호화 본문 캐시 (새로고침 시 다시 잠김)
+      unlockedPlainMap: new Map(),
+      // IndexedDB 이미지 Blob URL 캐시
+      imageUrlMap: new Map(),
+      // 음성 인식 객체
+      speechRec: null,
+      isListening: false,
+      // 저장 디바운스 타이머
+      saveTimer: null
+    };
+
+    // ---------------- 기본 유틸리티 ----------------
+    function generateId(prefix = "memo") {
+      return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function sanitizeUrl(url) {
+      try {
+        const parsed = new URL(url);
+        if (["http:", "https:", "mailto:", "tel:"].includes(parsed.protocol)) {
+          return parsed.href;
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    function formatRelativeDate(ts) {
+      if (!ts) return "";
+      const d = new Date(ts);
+      const now = new Date();
+      const diffMs = now - d;
+      if (diffMs < 60 * 1000) return "방금";
+      if (diffMs < 60 * 60 * 1000) return `${Math.floor(diffMs / 60000)}분 전`;
+      const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+      if (sameDay) {
+        return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+      }
+      if (d.getFullYear() === now.getFullYear()) {
+        return `${d.getMonth() + 1}/${d.getDate()}`;
+      }
+      return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`;
+    }
+
+    function formatNumber(num) {
+      if (!Number.isFinite(num)) return "";
+      const rounded = Math.round(num * 10000) / 10000;
+      const parts = String(rounded).split(".");
+      parts[0] = Number(parts[0]).toLocaleString("ko-KR");
+      return parts.length > 1 ? `${parts[0]}.${parts[1]}` : parts[0];
+    }
+
+    function getByteLength(str) {
+      return new TextEncoder().encode(str || "").length;
+    }
+
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toastContainer");
+      const styles = {
+        info: "bg-slate-900/95 border-cyan-500/45 text-cyan-100",
+        success: "bg-emerald-950/95 border-emerald-400/50 text-emerald-100",
+        warn: "bg-amber-950/95 border-amber-400/50 text-amber-100",
+        error: "bg-rose-950/95 border-rose-400/50 text-rose-100"
+      };
+      const el = document.createElement("div");
+      el.className = `pointer-events-auto px-3.5 py-2 rounded-xl border text-xs font-semibold shadow-2xl backdrop-blur-md transition-all duration-200 ${styles[type] || styles.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        el.style.transform = "translateY(4px)";
+        setTimeout(() => el.remove(), 220);
+      }, 2200);
+    }
+
+    async function copyToClipboard(text, label = "복사되었습니다.") {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          ta.remove();
+        }
+        showToast(label, "success");
+      } catch (_) {
+        showToast("클립보드 복사에 실패했습니다.", "error");
+      }
+    }
+
+    // ============================================================================
+    //  안전한 인라인 수식 계산기 (eval 미사용 재귀 하강 파서)
+    //  - 문장 속 "점심 12,000 + 커피 4,500 * 2" 등을 자동 계산
+    //  - 날짜/전화번호/URL/계좌번호 오탐 방지 필터 내장
+    // ============================================================================
+    function evaluateSafeExpression(expr) {
+      const tokens = [];
+      let i = 0;
+      const s = expr.replace(/\s+/g, "");
+      while (i < s.length) {
+        const ch = s[i];
+        if ((ch >= "0" && ch <= "9") || ch === ".") {
+          let numStr = "";
+          let dotCount = 0;
+          while (i < s.length && ((s[i] >= "0" && s[i] <= "9") || s[i] === ".")) {
+            if (s[i] === ".") dotCount++;
+            if (dotCount > 1) return null;
+            numStr += s[i++];
+          }
+          if (numStr === ".") return null;
+          const val = parseFloat(numStr);
+          if (!Number.isFinite(val)) return null;
+          // 숫자 바로 뒤 % 처리
+          if (i < s.length && s[i] === "%") {
+            i++;
+            tokens.push({ type: "percent", value: val });
+          } else {
+            tokens.push({ type: "num", value: val });
+          }
+        } else if ("+-*/()".includes(ch)) {
+          tokens.push({ type: "op", value: ch });
+          i++;
+        } else {
+          return null;
+        }
+      }
+      if (tokens.length === 0) return null;
+
+      let pos = 0;
+      const peek = () => tokens[pos];
+      const consume = () => tokens[pos++];
+
+      function parseExpr() {
+        let left = parseTerm();
+        if (left === null) return null;
+        while (peek() && peek().type === "op" && (peek().value === "+" || peek().value === "-")) {
+          const op = consume().value;
+          // a + b% 또는 a - b% 는 비율 증감으로 처리
+          if (peek() && peek().type === "percent") {
+            const pct = consume().value;
+            left = op === "+" ? left * (1 + pct / 100) : left * (1 - pct / 100);
+          } else {
+            const right = parseTerm();
+            if (right === null) return null;
+            left = op === "+" ? left + right : left - right;
+          }
+        }
+        return left;
+      }
+
+      function parseTerm() {
+        let left = parseFactor();
+        if (left === null) return null;
+        while (peek() && peek().type === "op" && (peek().value === "*" || peek().value === "/")) {
+          const op = consume().value;
+          const right = parseFactor();
+          if (right === null) return null;
+          if (op === "/") {
+            if (right === 0) return null;
+            left = left / right;
+          } else {
+            left = left * right;
+          }
+        }
+        return left;
+      }
+
+      function parseFactor() {
+        const tok = peek();
+        if (!tok) return null;
+        if (tok.type === "op" && (tok.value === "+" || tok.value === "-")) {
+          consume();
+          const val = parseFactor();
+          if (val === null) return null;
+          return tok.value === "-" ? -val : val;
+        }
+        if (tok.type === "op" && tok.value === "(") {
+          consume();
+          const val = parseExpr();
+          if (val === null) return null;
+          if (!peek() || peek().type !== "op" || peek().value !== ")") return null;
+          consume();
+          return val;
+        }
+        if (tok.type === "num") {
+          consume();
+          return tok.value;
+        }
+        if (tok.type === "percent") {
+          consume();
+          return tok.value / 100;
+        }
+        return null;
+      }
+
+      const result = parseExpr();
+      if (result === null || pos !== tokens.length || !Number.isFinite(result)) return null;
+      return Math.round(result * 1e9) / 1e9;
+    }
+
+    function extractLineCalculation(rawLine) {
+      if (!rawLine) return null;
+      const line = rawLine.trim();
+      if (!line || line.length > 200) return null;
+      // 체크리스트 접두사 제거
+      let cleaned = line.replace(/^([-*+]\s*)?\[[ xX]\]\s*/, "");
+      // URL, 이메일, 날짜(YYYY-MM-DD / YYYY/MM/DD), 시간(HH:MM), 전화번호/계좌번호 패턴 제외
+      cleaned = cleaned
+        .replace(/https?:\/\/\S+/gi, " ")
+        .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, " ")
+        .replace(/\b\d{4}[-./]\d{1,2}[-./]\d{1,2}\b/g, " ")
+        .replace(/\b\d{1,2}:\d{2}(:\d{2})?\b/g, " ")
+        .replace(/\b0\d{1,2}-\d{3,4}-\d{4}\b/g, " ")
+        .replace(/\b\d{2,4}-\d{2,6}-\d{2,7}(-\d{1,3})?\b/g, " ");
+
+      // 끝부분의 '= 결과' 형태가 이미 있다면 '=' 앞까지만 계산
+      const eqIdx = cleaned.indexOf("=");
+      if (eqIdx !== -1) {
+        cleaned = cleaned.slice(0, eqIdx);
+      }
+
+      // ×, ÷ 정규화 및 숫자 내 모든 천 단위 쉼표 제거
+      cleaned = cleaned
+        .replace(/[×✕]/g, "*")
+        .replace(/÷/g, "/")
+        .replace(/(\d),(?=\d{3}(?!\d))/g, "$1");
+
+      // 문장 원문 기준으로 명확한 연산자가 있는지 먼저 검사 (10-20, v1.0-2.0 같은 범위/버전 오탐 차단)
+      if (!/[+*/%]|\s-\s/.test(cleaned)) return null;
+
+      // 수식 토큰만 추출 (숫자, %, 소수점, 연산자, 괄호)
+      const matchedTokens = cleaned.match(/\d+(?:\.\d+)?%?|(?:\s-\s)|[+*/()-]/g);
+      if (!matchedTokens) return null;
+
+      // 문장 앞의 단순 불릿 "- " 제거 (예: "- 점심 12000 + 3000" -> 첫 "-" 제거)
+      const filtered = [];
+      for (let i = 0; i < matchedTokens.length; i++) {
+        const t = matchedTokens[i].trim();
+        if (!t) continue;
+        if (filtered.length === 0 && t === "-" && rawLine.trimStart().startsWith("- ")) {
+          continue;
+        }
+        filtered.push(t);
+      }
+
+      // 숫자가 최소 2개 이상 조합된 수식인지 확인
+      const joined = filtered.join(" ");
+      const numMatches = joined.match(/\d+(?:\.\d+)?/g) || [];
+      if (numMatches.length < 2) return null;
+
+      const value = evaluateSafeExpression(joined);
+      if (value === null) return null;
+      return { value, formatted: formatNumber(value) };
+    }
+
+    // ---------------- 스마트 항목 감지 (수식 · URL · 전화 · 계좌) ----------------
+    function analyzeMemoSmartData(text) {
+      const lines = (text || "").split("\n");
+      const calculations = [];
+      let calcTotal = 0;
+
+      lines.forEach((line, idx) => {
+        const res = extractLineCalculation(line);
+        if (res) {
+          calculations.push({ lineIndex: idx, ...res });
+          calcTotal += res.value;
+        }
+      });
+
+      const urls = [];
+      const phones = [];
+      const accounts = [];
+      const seen = new Set();
+
+      // URL 감지
+      const urlRegex = /https?:\/\/[^\s<>"'`)\]]+/gi;
+      let m;
+      while ((m = urlRegex.exec(text || "")) !== null) {
+        const cleanUrl = m[0].replace(/[.,;:!?]+$/, "");
+        const safe = sanitizeUrl(cleanUrl);
+        if (safe && !seen.has("u:" + safe)) {
+          seen.add("u:" + safe);
+          urls.push(safe);
+        }
+      }
+
+      // 전화번호 감지 (010, 02, 031 등)
+      const phoneRegex = /\b(01[016789]|02|0[3-6][1-5]|070|15\d\d|16\d\d|18\d\d)-?\d{3,4}-?\d{4}\b/g;
+      while ((m = phoneRegex.exec(text || "")) !== null) {
+        const val = m[0];
+        if (val.includes("-") && !seen.has("p:" + val)) {
+          seen.add("p:" + val);
+          phones.push(val);
+        }
+      }
+
+      // 계좌번호 패턴 감지 (하이픈 포함 10~15자리 숫자 조합, 전화번호/날짜 제외)
+      const accountRegex = /\b\d{3,4}-\d{2,6}-\d{3,7}(?:-\d{1,3})?\b/g;
+      while ((m = accountRegex.exec(text || "")) !== null) {
+        const val = m[0];
+        const digits = val.replace(/-/g, "");
+        if (digits.length >= 10 && digits.length <= 16 && !seen.has("p:" + val) && !seen.has("a:" + val)) {
+          // YYYY-MM-DD 형식 배제
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+            seen.add("a:" + val);
+            accounts.push(val);
+          }
+        }
+      }
+
+      return { calculations, calcTotal, urls, phones, accounts };
+    }
+
+    // ============================================================================
+    //  Web Crypto API (PBKDF2 + AES-GCM 256-bit) 비밀 메모 암호화
+    // ============================================================================
+    function bytesToBase64(bytes) {
+      let binary = "";
+      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+      return btoa(binary);
+    }
+
+    function base64ToBytes(b64) {
+      const binary = atob(b64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return bytes;
+    }
+
+    async function deriveAesKey(password, salt) {
+      const enc = new TextEncoder();
+      const baseKey = await crypto.subtle.importKey(
+        "raw",
+        enc.encode(password),
+        "PBKDF2",
+        false,
+        ["deriveKey"]
+      );
+      return crypto.subtle.deriveKey(
+        { name: "PBKDF2", salt, iterations: 120000, hash: "SHA-256" },
+        baseKey,
+        { name: "AES-GCM", length: 256 },
+        false,
+        ["encrypt", "decrypt"]
+      );
+    }
+
+    async function encryptTextAes(plainText, password) {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const key = await deriveAesKey(password, salt);
+      const cipherBuf = await crypto.subtle.encrypt(
+        { name: "AES-GCM", iv },
+        key,
+        new TextEncoder().encode(plainText || "")
+      );
+      return {
+        salt: bytesToBase64(salt),
+        iv: bytesToBase64(iv),
+        data: bytesToBase64(new Uint8Array(cipherBuf))
+      };
+    }
+
+    async function decryptTextAes(payload, password) {
+      const salt = base64ToBytes(payload.salt);
+      const iv = base64ToBytes(payload.iv);
+      const cipherBytes = base64ToBytes(payload.data);
+      const key = await deriveAesKey(password, salt);
+      const plainBuf = await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv },
+        key,
+        cipherBytes
+      );
+      return new TextDecoder().decode(plainBuf);
+    }
+
+    // ============================================================================
+    //  IndexedDB 이미지 로컬 저장소 (localStorage 용량 한계 극복)
+    // ============================================================================
+    let idbPromise = null;
+
+    function openImageDb() {
+      if (idbPromise) return idbPromise;
+      idbPromise = new Promise((resolve, reject) => {
+        if (!window.indexedDB) {
+          reject(new Error("IndexedDB 미지원"));
+          return;
+        }
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE, { keyPath: "id" });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      return idbPromise;
+    }
+
+    async function saveImageToDb(id, blob) {
+      try {
+        const db = await openImageDb();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, "readwrite");
+          tx.objectStore(IDB_STORE).put({ id, blob, createdAt: Date.now() });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (_) {
+        // IndexedDB 제한 환경에서는 세션 메모리 맵만 유지
+      }
+      const url = URL.createObjectURL(blob);
+      state.imageUrlMap.set(id, url);
+      return url;
+    }
+
+    async function loadImageUrlFromDb(id) {
+      if (state.imageUrlMap.has(id)) return state.imageUrlMap.get(id);
+      try {
+        const db = await openImageDb();
+        const record = await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, "readonly");
+          const req = tx.objectStore(IDB_STORE).get(id);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        if (record && record.blob) {
+          const url = URL.createObjectURL(record.blob);
+          state.imageUrlMap.set(id, url);
+          return url;
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    async function deleteImageFromDb(id) {
+      if (state.imageUrlMap.has(id)) {
+        URL.revokeObjectURL(state.imageUrlMap.get(id));
+        state.imageUrlMap.delete(id);
+      }
+      try {
+        const db = await openImageDb();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE, "readwrite");
+          tx.objectStore(IDB_STORE).delete(id);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (_) {}
+    }
+
+    function compressImageFile(file, maxSide = 1600, quality = 0.86) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        const tempUrl = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(tempUrl);
+          let { width, height } = img;
+          if (width > maxSide || height > maxSide) {
+            const ratio = Math.min(maxSide / width, maxSide / height);
+            width = Math.round(width * ratio);
+            height = Math.round(height * ratio);
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, width, height);
+          canvas.toBlob(
+            (blob) => (blob ? resolve(blob) : resolve(file)),
+            "image/webp",
+            quality
+          );
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(tempUrl);
+          reject(new Error("이미지 로드 실패"));
+        };
+        img.src = tempUrl;
+      });
+    }
+
+    // ============================================================================
+    //  데이터 로드 / 저장 및 메모 CRUD
+    // ============================================================================
+    function createWelcomeMemo() {
+      const now = Date.now();
+      return {
+        id: generateId(),
+        title: "만능 메모장 시작하기",
+        body: [
+          "불필요한 버튼 없이 열자마자 바로 쓰는 미니멀 메모장입니다.",
+          "",
+          "## 자동 계산 예시",
+          "점심 12,000 + 커피 4,500 * 2",
+          "할인 적용 (50,000 - 8,000) * 10%",
+          "",
+          "## 체크리스트 예시 (Ctrl+E로 클릭 체크)",
+          "- [x] 로그인 없이 즉시 자동 저장",
+          "- [ ] 스크린샷 Ctrl+V로 바로 붙여넣기",
+          "- [ ] 우측 상단 ⋯ 메뉴에서 잠금 · 텍스트 정리 · 백업 확인",
+          "",
+          "참고 링크: https://ddp-doryeonnim.github.io/you-tility/"
+        ].join("\n"),
+        pinned: true,
+        locked: false,
+        encrypted: null,
+        images: [],
+        createdAt: now,
+        updatedAt: now
+      };
+    }
+
+    function loadPreferences() {
+      try {
+        const raw = localStorage.getItem(PREF_KEY);
+        if (raw) {
+          const pref = JSON.parse(raw);
+          if ([14, 16, 19].includes(pref.fontSize)) state.fontSize = pref.fontSize;
+          if (typeof pref.sidebarCollapsed === "boolean") state.sidebarCollapsed = pref.sidebarCollapsed;
+        }
+      } catch (_) {}
+      applyFontSizeUI();
+      if (state.sidebarCollapsed && window.innerWidth >= 768) {
+        document.getElementById("memoSidebar").classList.add("collapsed");
+      }
+    }
+
+    function savePreferences() {
+      try {
+        localStorage.setItem(PREF_KEY, JSON.stringify({
+          fontSize: state.fontSize,
+          sidebarCollapsed: state.sidebarCollapsed
+        }));
+      } catch (_) {}
+    }
+
+    function loadMemos() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            state.memos = parsed.map((m) => ({
+              id: m.id || generateId(),
+              title: typeof m.title === "string" ? m.title : "",
+              body: typeof m.body === "string" ? m.body : "",
+              pinned: Boolean(m.pinned),
+              locked: Boolean(m.locked),
+              encrypted: m.encrypted || null,
+              images: Array.isArray(m.images) ? m.images : [],
+              createdAt: m.createdAt || Date.now(),
+              updatedAt: m.updatedAt || Date.now()
+            }));
+          }
+        }
+      } catch (_) {
+        state.memos = [];
+      }
+
+      if (state.memos.length === 0) {
+        const welcome = createWelcomeMemo();
+        state.memos = [welcome];
+        persistMemos();
+      }
+      const sorted = getSortedMemos();
+      state.activeId = sorted[0].id;
+    }
+
+    function persistMemos() {
+      try {
+        const cleanMemos = state.memos.map(({ _sessionPwd, ...rest }) => rest);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(cleanMemos));
+        setSaveIndicator("saved");
+      } catch (_) {
+        setSaveIndicator("error");
+        showToast("브라우저 저장 공간이 부족합니다. 백업 후 오래된 메모를 정리해 주세요.", "warn");
+      }
+    }
+
+    async function flushPendingSave() {
+      clearTimeout(state.saveTimer);
+      const memo = getActiveMemo();
+      if (memo && memo.locked && memo._sessionPwd && state.unlockedPlainMap.has(memo.id)) {
+        try {
+          memo.encrypted = await encryptTextAes(state.unlockedPlainMap.get(memo.id), memo._sessionPwd);
+          memo.body = "";
+        } catch (_) {
+          setSaveIndicator("error");
+          return;
+        }
+      }
+      persistMemos();
+    }
+
+    function autoResizeTextarea() {
+      const ta = document.getElementById("memoBody");
+      if (!ta || ta.classList.contains("hidden")) return;
+      ta.style.height = "auto";
+      ta.style.height = `${Math.max(360, ta.scrollHeight)}px`;
+    }
+
+    function setSaveIndicator(status) {
+      const dot = document.getElementById("saveStatusDot");
+      const txt = document.getElementById("saveStatusText");
+      if (status === "saving") {
+        dot.className = "w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse shrink-0";
+        txt.textContent = "저장 중...";
+      } else if (status === "error") {
+        dot.className = "w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0";
+        txt.textContent = "저장 실패";
+      } else {
+        dot.className = "w-1.5 h-1.5 rounded-full bg-emerald-400/80 shrink-0";
+        txt.textContent = "자동 저장됨";
+      }
+    }
+
+    function getActiveMemo() {
+      return state.memos.find((m) => m.id === state.activeId) || null;
+    }
+
+    function isMemoCurrentlyLocked(memo) {
+      return Boolean(memo && memo.locked && !state.unlockedPlainMap.has(memo.id));
+    }
+
+    function getReadableBody(memo) {
+      if (!memo) return "";
+      if (memo.locked) {
+        return state.unlockedPlainMap.has(memo.id) ? state.unlockedPlainMap.get(memo.id) : "";
+      }
+      return memo.body || "";
+    }
+
+    function getSortedMemos() {
+      const q = state.searchQuery.trim().toLowerCase();
+      return [...state.memos]
+        .filter((m) => {
+          if (!q) return true;
+          const titleHit = (m.title || "").toLowerCase().includes(q);
+          const bodyText = isMemoCurrentlyLocked(m) ? "" : getReadableBody(m);
+          return titleHit || bodyText.toLowerCase().includes(q);
+        })
+        .sort((a, b) => {
+          if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+          return (b.updatedAt || 0) - (a.updatedAt || 0);
+        });
+    }
+
+    function createNewMemo(initialTitle = "", initialBody = "") {
+      const now = Date.now();
+      const memo = {
+        id: generateId(),
+        title: initialTitle,
+        body: initialBody,
+        pinned: false,
+        locked: false,
+        encrypted: null,
+        images: [],
+        createdAt: now,
+        updatedAt: now
+      };
+      state.memos.unshift(memo);
+      state.activeId = memo.id;
+      state.previewMode = false;
+      persistMemos();
+      renderAll();
+      closeMobileSidebar();
+      setTimeout(() => {
+        const bodyEl = document.getElementById("memoBody");
+        if (bodyEl) bodyEl.focus();
+      }, 30);
+    }
+
+    async function selectMemo(id) {
+      if (state.activeId === id) {
+        closeMobileSidebar();
+        return;
+      }
+      await flushPendingSave();
+      state.activeId = id;
+      state.previewMode = false;
+      renderAll();
+      closeMobileSidebar();
+    }
+
+    function togglePinMemo(id, event) {
+      if (event) event.stopPropagation();
+      const memo = state.memos.find((m) => m.id === id);
+      if (!memo) return;
+      memo.pinned = !memo.pinned;
+      persistMemos();
+      renderMemoList();
+      showToast(memo.pinned ? "상단에 고정했습니다." : "고정을 해제했습니다.", "info");
+    }
+
+    async function deleteMemoById(id, event) {
+      if (event) event.stopPropagation();
+      const memo = state.memos.find((m) => m.id === id);
+      if (!memo) return;
+      const displayTitle = memo.title.trim() || "제목 없음";
+      if (!confirm(`"${displayTitle}" 메모를 삭제할까요?`)) return;
+
+      // 첨부 이미지 정리
+      for (const imgId of memo.images || []) {
+        await deleteImageFromDb(imgId);
+      }
+      state.unlockedPlainMap.delete(id);
+      state.memos = state.memos.filter((m) => m.id !== id);
+
+      if (state.memos.length === 0) {
+        createNewMemo();
+        showToast("메모를 삭제했습니다.", "info");
+        return;
+      }
+
+      if (state.activeId === id) {
+        state.activeId = getSortedMemos()[0]?.id || state.memos[0].id;
+        state.previewMode = false;
+      }
+      persistMemos();
+      renderAll();
+      showToast("메모를 삭제했습니다.", "info");
+    }
+
+    function deleteCurrentMemo() {
+      if (state.activeId) deleteMemoById(state.activeId);
+    }
+
+    // ---------------- 실시간 편집 반영 및 자동 저장 ----------------
+    function handleEditorInput() {
+      const memo = getActiveMemo();
+      if (!memo || isMemoCurrentlyLocked(memo)) return;
+
+      const titleVal = document.getElementById("memoTitle").value;
+      const bodyVal = document.getElementById("memoBody").value;
+
+      memo.title = titleVal;
+      memo.updatedAt = Date.now();
+
+      if (memo.locked) {
+        // 세션 복호화 상태에서는 평문 캐시 업데이트 (잠금 해제 전까지 암호화 본문은 별도 동기화 불가하므로 재잠금 안내)
+        state.unlockedPlainMap.set(memo.id, bodyVal);
+        // 잠금 비밀번호가 있는 상태로 편집 시 바로 암호화할 수 있도록 세션 비밀번호가 있으면 갱신
+        if (memo._sessionPwd) {
+          scheduleEncryptedSave(memo, bodyVal);
+        } else {
+          setSaveIndicator("saving");
+        }
+      } else {
+        memo.body = bodyVal;
+        scheduleSave();
+      }
+
+      autoResizeTextarea();
+      updateStatsAndSmartBar(bodyVal);
+      renderMemoList();
+    }
+
+    function scheduleSave() {
+      setSaveIndicator("saving");
+      clearTimeout(state.saveTimer);
+      state.saveTimer = setTimeout(() => {
+        persistMemos();
+      }, 280);
+    }
+
+    function scheduleEncryptedSave(memo, plainText) {
+      setSaveIndicator("saving");
+      clearTimeout(state.saveTimer);
+      state.saveTimer = setTimeout(async () => {
+        try {
+          if (memo.locked && memo._sessionPwd) {
+            memo.encrypted = await encryptTextAes(plainText, memo._sessionPwd);
+            memo.body = "";
+            persistMemos();
+          }
+        } catch (_) {
+          setSaveIndicator("error");
+        }
+      }, 350);
+    }
+
+    // ============================================================================
+    //  렌더링: 사이드바 목록 / 에디터 / 미리보기 / 스마트 바 / 이미지
+    // ============================================================================
+    function renderAll() {
+      renderMemoList();
+      renderActiveEditor();
+    }
+
+    function renderMemoList() {
+      const listEl = document.getElementById("memoList");
+      const countEl = document.getElementById("sidebarMemoCount");
+      const items = getSortedMemos();
+
+      countEl.textContent = `메모 ${state.memos.length}개`;
+      listEl.innerHTML = "";
+
+      if (items.length === 0) {
+        listEl.innerHTML = `<div class="py-10 text-center text-xs text-slate-500">일치하는 메모가 없습니다.</div>`;
+        return;
+      }
+
+      items.forEach((memo) => {
+        const isActive = memo.id === state.activeId;
+        const locked = isMemoCurrentlyLocked(memo);
+        const bodyText = locked ? "암호화된 비밀 메모" : (getReadableBody(memo).replace(/\s+/g, " ").trim() || "내용 없음");
+        const firstLineFallback = !locked && getReadableBody(memo)
+          ? getReadableBody(memo).split("\n").find((l) => l.trim())?.replace(/^#+\s*/, "").trim()
+          : "";
+        const displayTitle = (memo.title || "").trim() || firstLineFallback || "제목 없음";
+
+        const div = document.createElement("div");
+        div.className = `memo-item group rounded-xl px-3 py-2.5 cursor-pointer relative ${isActive ? "active" : ""}`;
+        div.setAttribute("role", "button");
+        div.setAttribute("tabindex", "0");
+        div.onclick = () => selectMemo(memo.id);
+        div.onkeydown = (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            selectMemo(memo.id);
+          }
+        };
+
+        div.innerHTML = `
+          <div class="flex items-center justify-between gap-1.5">
+            <div class="flex items-center gap-1.5 min-w-0">
+              ${memo.pinned ? `<span class="text-[10px] text-cyan-400 shrink-0" title="상단 고정">●</span>` : ""}
+              ${memo.locked ? `<span class="text-[11px] text-amber-300 shrink-0" title="비밀 메모">🔒</span>` : ""}
+              <span class="text-[13px] font-semibold ${isActive ? "text-white" : "text-slate-200"} truncate">${escapeHtml(displayTitle)}</span>
+            </div>
+            <div class="item-actions flex items-center gap-0.5 shrink-0">
+              <button type="button" data-action="pin" title="${memo.pinned ? "고정 해제" : "상단 고정"}" class="p-1 rounded hover:bg-slate-700/80 ${memo.pinned ? "text-cyan-300" : "text-slate-400 hover:text-white"}">
+                <svg class="w-3 h-3" fill="${memo.pinned ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
+                </svg>
+              </button>
+              <button type="button" data-action="delete" title="삭제" class="p-1 rounded hover:bg-rose-900/60 text-slate-400 hover:text-rose-300">
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 mt-1">
+            <p class="text-[11px] text-slate-500 truncate">${escapeHtml(bodyText.slice(0, 48))}</p>
+            <span class="text-[10px] text-slate-600 shrink-0">${escapeHtml(formatRelativeDate(memo.updatedAt))}</span>
+          </div>
+        `;
+        div.querySelector('[data-action="pin"]').addEventListener("click", (e) => togglePinMemo(memo.id, e));
+        div.querySelector('[data-action="delete"]').addEventListener("click", (e) => deleteMemoById(memo.id, e));
+        listEl.appendChild(div);
+      });
+    }
+
+    function renderActiveEditor() {
+      const memo = getActiveMemo();
+      const titleEl = document.getElementById("memoTitle");
+      const bodyEl = document.getElementById("memoBody");
+      const previewEl = document.getElementById("memoPreview");
+      const lockOverlay = document.getElementById("lockOverlay");
+      const modeBadge = document.getElementById("modeBadge");
+      const menuPreviewLabel = document.getElementById("menuPreviewLabel");
+      const menuLockLabel = document.getElementById("menuLockLabel");
+
+      if (!memo) return;
+
+      const locked = isMemoCurrentlyLocked(memo);
+      menuLockLabel.textContent = memo.locked ? "메모 잠금 해제" : "비밀 메모 잠금";
+
+      if (locked) {
+        lockOverlay.classList.remove("hidden");
+        document.getElementById("lockedMemoTitle").textContent = (memo.title || "").trim() || "비밀 메모";
+        const pwdInput = document.getElementById("unlockPasswordInput");
+        pwdInput.value = "";
+        setTimeout(() => pwdInput.focus(), 40);
+        document.getElementById("smartBar").classList.add("hidden");
+        document.getElementById("imageAttachmentsBar").classList.add("hidden");
+        document.getElementById("memoStats").textContent = "암호화됨";
+        return;
+      }
+
+      lockOverlay.classList.add("hidden");
+      const bodyText = getReadableBody(memo);
+      titleEl.value = memo.title || "";
+      bodyEl.value = bodyText;
+
+      if (state.previewMode) {
+        bodyEl.classList.add("hidden");
+        previewEl.classList.remove("hidden");
+        modeBadge.classList.remove("hidden");
+        menuPreviewLabel.textContent = "편집 모드로 돌아가기";
+        renderMarkdownPreview(bodyText);
+      } else {
+        bodyEl.classList.remove("hidden");
+        previewEl.classList.add("hidden");
+        modeBadge.classList.add("hidden");
+        menuPreviewLabel.textContent = "미리보기 · 체크 모드";
+        autoResizeTextarea();
+      }
+
+      updateStatsAndSmartBar(bodyText);
+      renderImageAttachments(memo);
+    }
+
+    function updateStatsAndSmartBar(text) {
+      const safeText = text || "";
+      const totalChars = safeText.length;
+      const noSpaceChars = safeText.replace(/\s/g, "").length;
+      const lines = safeText ? safeText.split("\n").length : 0;
+      const bytes = getByteLength(safeText);
+
+      document.getElementById("memoStats").textContent =
+        `${totalChars.toLocaleString()}자 (공백제외 ${noSpaceChars.toLocaleString()}) · ${lines}줄 · ${bytes.toLocaleString()}B`;
+
+      const smart = analyzeMemoSmartData(safeText);
+      const bar = document.getElementById("smartBar");
+      const content = document.getElementById("smartBarContent");
+
+      const hasSmartItems =
+        smart.calculations.length > 0 ||
+        smart.urls.length > 0 ||
+        smart.phones.length > 0 ||
+        smart.accounts.length > 0;
+
+      if (!hasSmartItems) {
+        bar.classList.add("hidden");
+        content.innerHTML = "";
+        return;
+      }
+
+      bar.classList.remove("hidden");
+      content.innerHTML = "";
+
+      // 1) 인라인 자동 계산 결과 칩 (줄별 + 2개 이상이면 총합계)
+      if (smart.calculations.length > 0) {
+        smart.calculations.slice(0, 4).forEach((c) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.title = "클릭하여 계산 결과 복사";
+          btn.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyan-500/12 hover:bg-cyan-500/22 border border-cyan-400/30 text-cyan-200 font-mono font-semibold transition shrink-0";
+          btn.innerHTML = `<span class="text-cyan-400/80 text-[10px]">L${c.lineIndex + 1}</span><span>= ${escapeHtml(c.formatted)}</span>`;
+          btn.onclick = () => copyToClipboard(c.formatted, `계산 결과 ${c.formatted} 복사됨`);
+          content.appendChild(btn);
+        });
+
+        if (smart.calculations.length >= 2) {
+          const totalFormatted = formatNumber(smart.calcTotal);
+          const totalBtn = document.createElement("button");
+          totalBtn.type = "button";
+          totalBtn.title = "클릭하여 전체 합계 복사";
+          totalBtn.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 font-mono font-bold transition shrink-0";
+          totalBtn.innerHTML = `<span class="text-[10px] text-indigo-300">합계</span><span>= ${escapeHtml(totalFormatted)}</span>`;
+          totalBtn.onclick = () => copyToClipboard(totalFormatted, `총합계 ${totalFormatted} 복사됨`);
+          content.appendChild(totalBtn);
+        }
+      }
+
+      // 2) URL 칩
+      smart.urls.slice(0, 3).forEach((url) => {
+        const a = document.createElement("a");
+        a.href = url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.className = "inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700/80 text-sky-300 transition shrink-0 max-w-[200px]";
+        let host = url.replace(/^https?:\/\//i, "");
+        if (host.length > 26) host = host.slice(0, 26) + "…";
+        a.innerHTML = `<span class="truncate">↗ ${escapeHtml(host)}</span>`;
+        content.appendChild(a);
+      });
+
+      // 3) 전화번호 칩
+      smart.phones.slice(0, 3).forEach((phone) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700/80 text-emerald-300 transition shrink-0";
+        btn.textContent = `📞 ${phone}`;
+        btn.onclick = () => copyToClipboard(phone, `전화번호 ${phone} 복사됨`);
+        content.appendChild(btn);
+      });
+
+      // 4) 계좌번호 칩
+      smart.accounts.slice(0, 3).forEach((acc) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-800/90 hover:bg-slate-700/90 border border-slate-700/80 text-pink-300 transition shrink-0";
+        btn.textContent = `💳 ${acc}`;
+        btn.onclick = () => copyToClipboard(acc, `계좌번호 ${acc} 복사됨`);
+        content.appendChild(btn);
+      });
+    }
+
+    // ---------------- 마크다운 · 인터랙티브 체크박스 미리보기 ----------------
+    function renderInlineMarkdown(escapedLine) {
+      let html = escapedLine;
+      // 인라인 코드
+      html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
+      // 굵게 / 기울임 / 취소선
+      html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      html = html.replace(/~~([^~]+)~~/g, "<del>$1</del>");
+      html = html.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>");
+      // URL 자동 링크
+      html = html.replace(/(https?:\/\/[^\s<]+)/gi, (match) => {
+        const clean = match.replace(/[.,;:!?]+$/, "");
+        const trail = match.slice(clean.length);
+        const safe = sanitizeUrl(clean);
+        if (!safe) return match;
+        return `<a href="${escapeHtml(safe)}" target="_blank" rel="noopener noreferrer">${clean}</a>${trail}`;
+      });
+      return html;
+    }
+
+    function renderMarkdownPreview(text) {
+      const container = document.getElementById("memoPreview");
+      const lines = (text || "").split("\n");
+      const chunks = [];
+
+      lines.forEach((rawLine, idx) => {
+        const calc = extractLineCalculation(rawLine);
+        const calcBadge = calc
+          ? `<span class="preview-line-calc" title="클릭하여 복사" onclick="copyToClipboard('${escapeHtml(calc.formatted)}', '계산 결과 ${escapeHtml(calc.formatted)} 복사됨')">= ${escapeHtml(calc.formatted)}</span>`
+          : "";
+
+        // 체크리스트 줄
+        const checkMatch = rawLine.match(/^(\s*)(?:[-*+]\s*)?\[([ xX])\]\s*(.*)$/);
+        if (checkMatch) {
+          const checked = checkMatch[2].toLowerCase() === "x";
+          const bodyHtml = renderInlineMarkdown(escapeHtml(checkMatch[3]));
+          chunks.push(`
+            <div class="preview-check-row">
+              <button type="button" onclick="toggleChecklistLine(${idx})" class="preview-check-box ${checked ? "checked" : ""}" aria-label="체크 전환">
+                ${checked ? `<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>` : ""}
+              </button>
+              <span class="${checked ? "line-through text-slate-500" : "text-slate-200"} flex-1">${bodyHtml}${calcBadge}</span>
+            </div>
+          `);
+          return;
+        }
+
+        const trimmed = rawLine.trim();
+        if (!trimmed) {
+          chunks.push(`<div class="h-3"></div>`);
+          return;
+        }
+        if (/^---+$/.test(trimmed)) {
+          chunks.push(`<hr />`);
+          return;
+        }
+        const hMatch = rawLine.match(/^(#{1,3})\s+(.+)$/);
+        if (hMatch) {
+          const lvl = hMatch[1].length;
+          chunks.push(`<h${lvl}>${renderInlineMarkdown(escapeHtml(hMatch[2]))}${calcBadge}</h${lvl}>`);
+          return;
+        }
+        if (rawLine.startsWith("> ")) {
+          chunks.push(`<blockquote>${renderInlineMarkdown(escapeHtml(rawLine.slice(2)))}${calcBadge}</blockquote>`);
+          return;
+        }
+        const ulMatch = rawLine.match(/^(\s*)[-*+]\s+(.+)$/);
+        if (ulMatch) {
+          chunks.push(`<div class="flex gap-2 pl-1"><span class="text-cyan-400">•</span><span>${renderInlineMarkdown(escapeHtml(ulMatch[2]))}${calcBadge}</span></div>`);
+          return;
+        }
+        chunks.push(`<div>${renderInlineMarkdown(escapeHtml(rawLine))}${calcBadge}</div>`);
+      });
+
+      container.innerHTML = chunks.join("") || `<p class="text-slate-500">내용이 없습니다.</p>`;
+    }
+
+    function toggleChecklistLine(lineIndex) {
+      const memo = getActiveMemo();
+      if (!memo || isMemoCurrentlyLocked(memo)) return;
+      const lines = getReadableBody(memo).split("\n");
+      if (!lines[lineIndex]) return;
+
+      lines[lineIndex] = lines[lineIndex].replace(/^(\s*(?:[-*+]\s*)?)\[([ xX])\]/, (_, prefix, stateChar) => {
+        const next = stateChar.toLowerCase() === "x" ? " " : "x";
+        return `${prefix}[${next}]`;
+      });
+
+      const updated = lines.join("\n");
+      document.getElementById("memoBody").value = updated;
+      handleEditorInput();
+      if (state.previewMode) renderMarkdownPreview(updated);
+    }
+
+    function togglePreviewMode() {
+      const memo = getActiveMemo();
+      if (!memo || isMemoCurrentlyLocked(memo)) return;
+      state.previewMode = !state.previewMode;
+      renderActiveEditor();
+    }
+
+    // ---------------- 첨부 이미지 렌더링 & 붙여넣기 ----------------
+    async function renderImageAttachments(memo) {
+      const bar = document.getElementById("imageAttachmentsBar");
+      const list = document.getElementById("imageAttachmentsList");
+      const ids = memo.images || [];
+      if (ids.length === 0) {
+        bar.classList.add("hidden");
+        list.innerHTML = "";
+        return;
+      }
+
+      bar.classList.remove("hidden");
+      list.innerHTML = "";
+
+      for (const imgId of ids) {
+        const url = await loadImageUrlFromDb(imgId);
+        if (!url) continue;
+
+        const wrap = document.createElement("div");
+        wrap.className = "relative group w-24 h-24 rounded-xl overflow-hidden border border-slate-700/80 bg-slate-900 shrink-0";
+        const img = document.createElement("img");
+        img.src = url;
+        img.alt = "첨부 이미지";
+        img.className = "w-full h-full object-cover cursor-zoom-in transition group-hover:scale-105";
+        img.addEventListener("click", () => openLightbox(url));
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.setAttribute("aria-label", "이미지 삭제");
+        delBtn.className = "opacity-0 group-hover:opacity-100 absolute top-1 right-1 w-5 h-5 rounded-full bg-black/75 text-white text-[10px] flex items-center justify-center hover:bg-rose-600 transition";
+        delBtn.textContent = "✕";
+        delBtn.addEventListener("click", () => removeImageFromMemo(imgId));
+        wrap.appendChild(img);
+        wrap.appendChild(delBtn);
+        list.appendChild(wrap);
+      }
+    }
+
+    async function attachImageFile(file) {
+      const memo = getActiveMemo();
+      if (!memo) return;
+      if (isMemoCurrentlyLocked(memo)) {
+        showToast("잠긴 메모를 먼저 해제한 뒤 이미지를 첨부해 주세요.", "warn");
+        return;
+      }
+      try {
+        const compressed = await compressImageFile(file);
+        const imgId = generateId("img");
+        await saveImageToDb(imgId, compressed);
+        memo.images = memo.images || [];
+        memo.images.push(imgId);
+        memo.updatedAt = Date.now();
+        persistMemos();
+        renderImageAttachments(memo);
+        showToast("이미지가 메모에 첨부되었습니다.", "success");
+      } catch (_) {
+        showToast("이미지를 첨부할 수 없습니다.", "error");
+      }
+    }
+
+    async function removeImageFromMemo(imgId) {
+      const memo = getActiveMemo();
+      if (!memo) return;
+      memo.images = (memo.images || []).filter((id) => id !== imgId);
+      await deleteImageFromDb(imgId);
+      memo.updatedAt = Date.now();
+      persistMemos();
+      renderImageAttachments(memo);
+      showToast("첨부 이미지를 삭제했습니다.", "info");
+    }
+
+    function openLightbox(url) {
+      const overlay = document.getElementById("lightboxOverlay");
+      document.getElementById("lightboxImg").src = url;
+      overlay.classList.remove("hidden");
+      overlay.classList.add("flex");
+    }
+
+    function closeLightbox() {
+      const overlay = document.getElementById("lightboxOverlay");
+      overlay.classList.add("hidden");
+      overlay.classList.remove("flex");
+    }
+
+    // ============================================================================
+    //  스마트 에디터 키보드 UX (자동 체크리스트 / 들여쓰기 / 엔터 연속)
+    // ============================================================================
+    function handleBodyKeydown(e) {
+      const ta = e.target;
+
+      // Tab 들여쓰기 / Shift+Tab 내어쓰기
+      if (e.key === "Tab") {
+        e.preventDefault();
+        const start = ta.selectionStart;
+        const end = ta.selectionEnd;
+        const val = ta.value;
+        if (!e.shiftKey) {
+          ta.value = val.slice(0, start) + "  " + val.slice(end);
+          ta.selectionStart = ta.selectionEnd = start + 2;
+        } else {
+          const lineStart = val.lastIndexOf("\n", start - 1) + 1;
+          if (val.slice(lineStart, lineStart + 2) === "  ") {
+            ta.value = val.slice(0, lineStart) + val.slice(lineStart + 2);
+            ta.selectionStart = Math.max(lineStart, start - 2);
+            ta.selectionEnd = Math.max(lineStart, end - 2);
+          }
+        }
+        handleEditorInput();
+        return;
+      }
+
+      // '[]' 입력 후 스페이스 누르면 '- [ ] '로 자동 변환
+      if (e.key === " ") {
+        const pos = ta.selectionStart;
+        const val = ta.value;
+        const lineStart = val.lastIndexOf("\n", pos - 1) + 1;
+        const beforeCursor = val.slice(lineStart, pos);
+        if (/^(\s*)\[\]$/.test(beforeCursor)) {
+          e.preventDefault();
+          const indent = beforeCursor.match(/^(\s*)/)[1];
+          const replacement = `${indent}- [ ] `;
+          ta.value = val.slice(0, lineStart) + replacement + val.slice(pos);
+          ta.selectionStart = ta.selectionEnd = lineStart + replacement.length;
+          handleEditorInput();
+          return;
+        }
+      }
+
+      // 체크리스트 / 불릿 줄에서 Enter 시 자동 연속
+      if (e.key === "Enter" && !e.isComposing && !e.shiftKey) {
+        const pos = ta.selectionStart;
+        if (pos !== ta.selectionEnd) return;
+        const val = ta.value;
+        const lineStart = val.lastIndexOf("\n", pos - 1) + 1;
+        const currentLine = val.slice(lineStart, pos);
+
+        const checkMatch = currentLine.match(/^(\s*[-*+]\s*\[)[ xX](\]\s*)(.*)$/);
+        if (checkMatch) {
+          e.preventDefault();
+          if (!checkMatch[3].trim()) {
+            // 빈 체크 항목이면 목록 종료
+            ta.value = val.slice(0, lineStart) + val.slice(pos);
+            ta.selectionStart = ta.selectionEnd = lineStart;
+          } else {
+            const nextPrefix = `\n${checkMatch[1]} ${checkMatch[2]}`;
+            ta.value = val.slice(0, pos) + nextPrefix + val.slice(pos);
+            ta.selectionStart = ta.selectionEnd = pos + nextPrefix.length;
+          }
+          handleEditorInput();
+          return;
+        }
+
+        const bulletMatch = currentLine.match(/^(\s*[-*+]\s+)(.*)$/);
+        if (bulletMatch) {
+          e.preventDefault();
+          if (!bulletMatch[2].trim()) {
+            ta.value = val.slice(0, lineStart) + val.slice(pos);
+            ta.selectionStart = ta.selectionEnd = lineStart;
+          } else {
+            const nextPrefix = `\n${bulletMatch[1]}`;
+            ta.value = val.slice(0, pos) + nextPrefix + val.slice(pos);
+            ta.selectionStart = ta.selectionEnd = pos + nextPrefix.length;
+          }
+          handleEditorInput();
+          return;
+        }
+      }
+    }
+
+    function insertChecklistItem() {
+      const memo = getActiveMemo();
+      if (!memo || isMemoCurrentlyLocked(memo)) return;
+      if (state.previewMode) togglePreviewMode();
+      const ta = document.getElementById("memoBody");
+      const pos = ta.selectionStart ?? ta.value.length;
+      const prefix = pos > 0 && ta.value[pos - 1] !== "\n" ? "\n- [ ] " : "- [ ] ";
+      ta.value = ta.value.slice(0, pos) + prefix + ta.value.slice(pos);
+      ta.selectionStart = ta.selectionEnd = pos + prefix.length;
+      ta.focus();
+      handleEditorInput();
+    }
+
+    // ============================================================================
+    //  텍스트 깔끔 정리 도구 (⋯ 메뉴 내부)
+    // ============================================================================
+    function cleanTextByMode(text, mode) {
+      if (mode === "blankLines") {
+        return text.replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+      }
+      if (mode === "dedupe") {
+        const seen = new Set();
+        return text
+          .split("\n")
+          .filter((line) => {
+            const key = line.trim();
+            if (!key) return true;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          })
+          .join("\n");
+      }
+      if (mode === "sort") {
+        return text
+          .split("\n")
+          .sort((a, b) => a.localeCompare(b, "ko"))
+          .join("\n");
+      }
+      if (mode === "joinLines") {
+        return text
+          .split("\n")
+          .map((l) => l.trim())
+          .filter(Boolean)
+          .join(" ");
+      }
+      if (mode === "formatJson") {
+        const parsed = JSON.parse(text);
+        return JSON.stringify(parsed, null, 2);
+      }
+      return text;
+    }
+
+    function applyTextClean(mode) {
+      const memo = getActiveMemo();
+      if (!memo || isMemoCurrentlyLocked(memo)) return;
+      const current = getReadableBody(memo);
+      if (!current.trim()) {
+        showToast("정리할 내용이 없습니다.", "warn");
+        return;
+      }
+      try {
+        const cleaned = cleanTextByMode(current, mode);
+        document.getElementById("memoBody").value = cleaned;
+        handleEditorInput();
+        if (state.previewMode) renderMarkdownPreview(cleaned);
+        showToast("텍스트를 깔끔하게 정리했습니다.", "success");
+      } catch (_) {
+        showToast("유효한 JSON 형식이 아닙니다.", "error");
+      }
+    }
+
+    // ============================================================================
+    //  음성 받아쓰기 (Web Speech API)
+    // ============================================================================
+    function toggleVoiceInput() {
+      if (state.isListening) {
+        stopVoiceInput();
+        return;
+      }
+      const memo = getActiveMemo();
+      if (!memo || isMemoCurrentlyLocked(memo)) {
+        showToast("잠긴 메모를 먼저 해제해 주세요.", "warn");
+        return;
+      }
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        showToast("현재 브라우저에서는 음성 받아쓰기를 지원하지 않습니다.", "warn");
+        return;
+      }
+
+      if (state.previewMode) togglePreviewMode();
+
+      const rec = new SpeechRecognition();
+      rec.lang = "ko-KR";
+      rec.continuous = true;
+      rec.interimResults = false;
+
+      rec.onstart = () => {
+        state.isListening = true;
+        document.getElementById("voiceStopPill").classList.remove("hidden");
+        document.getElementById("voiceStopPill").classList.add("inline-flex");
+        document.getElementById("menuVoiceLabel").textContent = "음성 받아쓰기 중지";
+        showToast("음성 받아쓰기를 시작합니다.", "info");
+      };
+
+      rec.onresult = (event) => {
+        let transcript = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          if (event.results[i].isFinal) {
+            transcript += event.results[i][0].transcript;
+          }
+        }
+        if (transcript.trim()) {
+          const ta = document.getElementById("memoBody");
+          const sep = ta.value && !ta.value.endsWith("\n") && !ta.value.endsWith(" ") ? " " : "";
+          ta.value += sep + transcript.trim();
+          handleEditorInput();
+        }
+      };
+
+      rec.onerror = () => {
+        stopVoiceInput();
+        showToast("음성 인식이 중단되었습니다. 마이크 권한을 확인해 주세요.", "warn");
+      };
+
+      rec.onend = () => {
+        state.isListening = false;
+        document.getElementById("voiceStopPill").classList.add("hidden");
+        document.getElementById("voiceStopPill").classList.remove("inline-flex");
+        document.getElementById("menuVoiceLabel").textContent = "음성 받아쓰기";
+      };
+
+      state.speechRec = rec;
+      try {
+        rec.start();
+      } catch (_) {
+        showToast("음성 인식을 시작할 수 없습니다.", "error");
+      }
+    }
+
+    function stopVoiceInput() {
+      if (state.speechRec) {
+        try { state.speechRec.stop(); } catch (_) {}
+        state.speechRec = null;
+      }
+      state.isListening = false;
+      document.getElementById("voiceStopPill").classList.add("hidden");
+      document.getElementById("voiceStopPill").classList.remove("inline-flex");
+      document.getElementById("menuVoiceLabel").textContent = "음성 받아쓰기";
+    }
+
+    // ============================================================================
+    //  잠금 설정 / 해제 모달 제어
+    // ============================================================================
+    let lockModalMode = "lock"; // "lock" | "unlockRemove"
+
+    function openLockModal() {
+      const memo = getActiveMemo();
+      if (!memo) return;
+      if (!window.crypto || !crypto.subtle) {
+        showToast("HTTPS 환경에서만 암호화 잠금을 사용할 수 있습니다.", "warn");
+        return;
+      }
+      if (isMemoCurrentlyLocked(memo)) {
+        showToast("먼저 비밀번호로 메모 잠금을 열어 주세요.", "warn");
+        return;
+      }
+
+      const overlay = document.getElementById("modalOverlay");
+      const titleEl = document.getElementById("lockModalTitle");
+      const descEl = document.getElementById("lockModalDesc");
+      const pwd1 = document.getElementById("lockPwdInput");
+      const pwd2 = document.getElementById("lockPwdConfirmInput");
+      const btn = document.getElementById("lockModalConfirmBtn");
+
+      pwd1.value = "";
+      pwd2.value = "";
+
+      if (memo.locked) {
+        lockModalMode = "unlockRemove";
+        titleEl.textContent = "비밀 메모 잠금 영구 해제";
+        descEl.textContent = "이 메모의 암호화 잠금을 해제하고 일반 메모로 전환합니다.";
+        pwd1.classList.add("hidden");
+        pwd2.classList.add("hidden");
+        btn.textContent = "잠금 해제";
+      } else {
+        lockModalMode = "lock";
+        titleEl.textContent = "비밀 메모 잠금 (AES-256)";
+        descEl.textContent = "비밀번호를 설정하면 브라우저 내부에서 AES-256으로 암호화됩니다. 비밀번호 분실 시 복구할 수 없습니다.";
+        pwd1.classList.remove("hidden");
+        pwd2.classList.remove("hidden");
+        btn.textContent = "잠금 설정";
+      }
+
+      overlay.classList.remove("hidden");
+      overlay.classList.add("flex");
+      if (lockModalMode === "lock") setTimeout(() => pwd1.focus(), 40);
+    }
+
+    function closeLockModal() {
+      const overlay = document.getElementById("modalOverlay");
+      overlay.classList.add("hidden");
+      overlay.classList.remove("flex");
+    }
+
+    async function handleLockModalSubmit(e) {
+      e.preventDefault();
+      const memo = getActiveMemo();
+      if (!memo) return;
+
+      if (lockModalMode === "unlockRemove") {
+        const plain = getReadableBody(memo);
+        memo.locked = false;
+        memo.encrypted = null;
+        memo.body = plain;
+        delete memo._sessionPwd;
+        state.unlockedPlainMap.delete(memo.id);
+        persistMemos();
+        closeLockModal();
+        renderAll();
+        showToast("메모 잠금이 해제되었습니다.", "success");
+        return;
+      }
+
+      const pwd1 = document.getElementById("lockPwdInput").value;
+      const pwd2 = document.getElementById("lockPwdConfirmInput").value;
+      if (pwd1.length < 4) {
+        showToast("비밀번호는 4자 이상 입력해 주세요.", "warn");
+        return;
+      }
+      if (pwd1 !== pwd2) {
+        showToast("비밀번호가 서로 일치하지 않습니다.", "warn");
+        return;
+      }
+
+      try {
+        const plain = getReadableBody(memo);
+        memo.encrypted = await encryptTextAes(plain, pwd1);
+        memo.locked = true;
+        memo.body = "";
+        delete memo._sessionPwd;
+        state.unlockedPlainMap.delete(memo.id);
+        persistMemos();
+        closeLockModal();
+        renderAll();
+        showToast("메모가 AES-256으로 잠겼습니다.", "success");
+      } catch (_) {
+        showToast("암호화 처리 중 오류가 발생했습니다.", "error");
+      }
+    }
+
+    async function handleUnlockSubmit(e) {
+      e.preventDefault();
+      const memo = getActiveMemo();
+      if (!memo || !memo.locked || !memo.encrypted) return;
+      const pwd = document.getElementById("unlockPasswordInput").value;
+      if (!pwd) return;
+
+      try {
+        const plain = await decryptTextAes(memo.encrypted, pwd);
+        state.unlockedPlainMap.set(memo.id, plain);
+        memo._sessionPwd = pwd;
+        renderAll();
+        showToast("잠금이 해제되었습니다.", "success");
+      } catch (_) {
+        showToast("비밀번호가 올바르지 않습니다.", "error");
+        const input = document.getElementById("unlockPasswordInput");
+        input.select();
+      }
+    }
+
+    // ============================================================================
+    //  복사 / 파일 내보내기 / 인쇄 / 전체 JSON 백업·복원
+    // ============================================================================
+    function copyCurrentMemo() {
+      const memo = getActiveMemo();
+      if (!memo || isMemoCurrentlyLocked(memo)) {
+        showToast("잠긴 메모는 복사할 수 없습니다.", "warn");
+        return;
+      }
+      const title = (memo.title || "").trim();
+      const body = getReadableBody(memo);
+      const text = title ? `${title}\n\n${body}` : body;
+      copyToClipboard(text, "메모 전체를 복사했습니다.");
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function exportCurrentMemo(ext) {
+      const memo = getActiveMemo();
+      if (!memo || isMemoCurrentlyLocked(memo)) {
+        showToast("잠긴 메모는 내보낼 수 없습니다.", "warn");
+        return;
+      }
+      const safeTitle = ((memo.title || "").trim() || "smart-memo").replace(/[\\/:*?"<>|]/g, "_");
+      const content = ext === "md" && memo.title.trim()
+        ? `# ${memo.title.trim()}\n\n${getReadableBody(memo)}`
+        : (memo.title.trim() ? `${memo.title.trim()}\n\n${getReadableBody(memo)}` : getReadableBody(memo));
+      const mime = ext === "md" ? "text/markdown;charset=utf-8" : "text/plain;charset=utf-8";
+      downloadBlob(new Blob([content], { type: mime }), `${safeTitle}.${ext}`);
+      showToast(`${safeTitle}.${ext} 파일을 저장했습니다.`, "success");
+    }
+
+    function printCurrentMemo() {
+      const memo = getActiveMemo();
+      if (!memo || isMemoCurrentlyLocked(memo)) {
+        showToast("잠긴 메모는 인쇄할 수 없습니다.", "warn");
+        return;
+      }
+      window.print();
+    }
+
+    function exportAllBackup() {
+      const cleanMemos = state.memos.map(({ _sessionPwd, ...rest }) => rest);
+      const payload = {
+        app: "You-tility Smart Memo",
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        memos: cleanMemos
+      };
+      const dateTag = new Date().toISOString().slice(0, 10);
+      downloadBlob(
+        new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" }),
+        `youtility-memos-${dateTag}.json`
+      );
+      showToast(`메모 ${cleanMemos.length}개를 백업했습니다.`, "success");
+    }
+
+    function triggerImportBackup() {
+      const input = document.getElementById("backupImportInput");
+      input.value = "";
+      input.click();
+    }
+
+    function handleBackupImport(files) {
+      const file = files && files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || ""));
+          const incoming = Array.isArray(parsed) ? parsed : parsed.memos;
+          if (!Array.isArray(incoming) || incoming.length === 0) {
+            throw new Error("invalid");
+          }
+          const existingIds = new Set(state.memos.map((m) => m.id));
+          let added = 0;
+          incoming.forEach((m) => {
+            if (!m || typeof m !== "object") return;
+            const validId = typeof m.id === "string" && /^[a-zA-Z0-9_-]{4,48}$/.test(m.id) && !existingIds.has(m.id);
+            const id = validId ? m.id : generateId();
+            existingIds.add(id);
+            state.memos.push({
+              id,
+              title: typeof m.title === "string" ? m.title : "",
+              body: typeof m.body === "string" ? m.body : "",
+              pinned: Boolean(m.pinned),
+              locked: Boolean(m.locked && m.encrypted),
+              encrypted: m.locked && m.encrypted ? m.encrypted : null,
+              images: [],
+              createdAt: m.createdAt || Date.now(),
+              updatedAt: m.updatedAt || Date.now()
+            });
+            added++;
+          });
+          persistMemos();
+          renderAll();
+          showToast(`백업에서 메모 ${added}개를 불러왔습니다.`, "success");
+        } catch (_) {
+          showToast("올바른 백업(.json) 파일이 아닙니다.", "error");
+        }
+      };
+      reader.readAsText(file, "utf-8");
+    }
+
+    // ============================================================================
+    //  UI 토글: 사이드바 / 통합 메뉴 / 글자 크기 / 검색
+    // ============================================================================
+    function toggleSidebar() {
+      const sb = document.getElementById("memoSidebar");
+      const backdrop = document.getElementById("mobileBackdrop");
+      if (window.innerWidth < 768) {
+        const isOpen = sb.classList.toggle("mobile-open");
+        backdrop.classList.toggle("hidden", !isOpen);
+      } else {
+        state.sidebarCollapsed = sb.classList.toggle("collapsed");
+        savePreferences();
+      }
+    }
+
+    function closeMobileSidebar() {
+      if (window.innerWidth < 768) {
+        document.getElementById("memoSidebar").classList.remove("mobile-open");
+        document.getElementById("mobileBackdrop").classList.add("hidden");
+      }
+    }
+
+    function toggleMoreMenu(e) {
+      if (e) e.stopPropagation();
+      const menu = document.getElementById("moreMenu");
+      const btn = document.getElementById("moreMenuBtn");
+      const isHidden = menu.classList.toggle("hidden");
+      btn.setAttribute("aria-expanded", String(!isHidden));
+      if (isHidden) {
+        document.getElementById("cleanSubmenu").classList.add("hidden");
+        document.getElementById("cleanSubArrow").style.transform = "";
+      }
+    }
+
+    function closeMoreMenu() {
+      const menu = document.getElementById("moreMenu");
+      const btn = document.getElementById("moreMenuBtn");
+      if (!menu.classList.contains("hidden")) {
+        menu.classList.add("hidden");
+        btn.setAttribute("aria-expanded", "false");
+        document.getElementById("cleanSubmenu").classList.add("hidden");
+        document.getElementById("cleanSubArrow").style.transform = "";
+      }
+    }
+
+    function toggleCleanSubmenu(e) {
+      if (e) e.stopPropagation();
+      const sub = document.getElementById("cleanSubmenu");
+      const arrow = document.getElementById("cleanSubArrow");
+      const hidden = sub.classList.toggle("hidden");
+      arrow.style.transform = hidden ? "" : "rotate(90deg)";
+    }
+
+    function setEditorFontSize(size) {
+      state.fontSize = size;
+      applyFontSizeUI();
+      autoResizeTextarea();
+      savePreferences();
+    }
+
+    function applyFontSizeUI() {
+      document.documentElement.style.setProperty("--editor-font-size", `${state.fontSize}px`);
+      document.querySelectorAll(".font-size-btn").forEach((btn) => {
+        const active = Number(btn.dataset.font) === state.fontSize;
+        btn.className = active
+          ? "font-size-btn px-2 py-0.5 rounded-md bg-cyan-500/25 text-cyan-200 font-bold"
+          : "font-size-btn px-2 py-0.5 rounded-md text-slate-400 hover:text-white";
+      });
+    }
+
+    function clearSearch() {
+      const input = document.getElementById("searchInput");
+      input.value = "";
+      state.searchQuery = "";
+      document.getElementById("clearSearchBtn").classList.add("hidden");
+      renderMemoList();
+      input.focus();
+    }
+
+    // ============================================================================
+    //  초기화 및 전역 이벤트 바인딩
+    // ============================================================================
+    document.addEventListener("DOMContentLoaded", () => {
+      loadPreferences();
+      loadMemos();
+      renderAll();
+
+      // 제목 & 본문 입력 바인딩
+      document.getElementById("memoTitle").addEventListener("input", handleEditorInput);
+      document.getElementById("memoTitle").addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.isComposing) {
+          e.preventDefault();
+          document.getElementById("memoBody").focus();
+        }
+      });
+
+      const bodyEl = document.getElementById("memoBody");
+      bodyEl.addEventListener("input", handleEditorInput);
+      bodyEl.addEventListener("keydown", handleBodyKeydown);
+
+      // Ctrl+V 이미지 붙여넣기 감지
+      document.addEventListener("paste", (e) => {
+        const items = e.clipboardData && e.clipboardData.items;
+        if (!items) return;
+        for (const item of items) {
+          if (item.type && item.type.startsWith("image/")) {
+            const file = item.getAsFile();
+            if (file) {
+              e.preventDefault();
+              attachImageFile(file);
+              return;
+            }
+          }
+        }
+      });
+
+      // 드래그 앤 드롭 (텍스트/마크다운 파일 열기 또는 이미지 첨부)
+      const dropArea = document.getElementById("editorDropArea");
+      ["dragenter", "dragover"].forEach((ev) => {
+        dropArea.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dropArea.classList.add("drop-active-ring");
+        });
+      });
+      ["dragleave", "drop"].forEach((ev) => {
+        dropArea.addEventListener(ev, (e) => {
+          e.preventDefault();
+          dropArea.classList.remove("drop-active-ring");
+        });
+      });
+      dropArea.addEventListener("drop", (e) => {
+        const files = e.dataTransfer && e.dataTransfer.files;
+        if (!files || files.length === 0) return;
+        const file = files[0];
+        if (file.type && file.type.startsWith("image/")) {
+          attachImageFile(file);
+        } else if (/\.(txt|md|markdown|json|csv|log)$/i.test(file.name) || (file.type && file.type.startsWith("text/"))) {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const baseName = file.name.replace(/\.[^.]+$/, "");
+            createNewMemo(baseName, String(reader.result || ""));
+            showToast(`"${file.name}" 파일을 새 메모로 열었습니다.`, "success");
+          };
+          reader.readAsText(file, "utf-8");
+        } else {
+          showToast("텍스트(.txt, .md) 또는 이미지 파일만 드롭할 수 있습니다.", "warn");
+        }
+      });
+
+      // 검색 입력 바인딩
+      const searchInput = document.getElementById("searchInput");
+      const clearBtn = document.getElementById("clearSearchBtn");
+      searchInput.addEventListener("input", (e) => {
+        state.searchQuery = e.target.value;
+        clearBtn.classList.toggle("hidden", !state.searchQuery.trim());
+        renderMemoList();
+      });
+      searchInput.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") clearSearch();
+      });
+
+      // 외부 클릭 시 통합 메뉴 닫기
+      document.addEventListener("click", (e) => {
+        const menu = document.getElementById("moreMenu");
+        const btn = document.getElementById("moreMenuBtn");
+        if (!menu.classList.contains("hidden") && !menu.contains(e.target) && !btn.contains(e.target)) {
+          closeMoreMenu();
+        }
+      });
+
+      // 전역 단축키
+      document.addEventListener("keydown", (e) => {
+        const mod = e.ctrlKey || e.metaKey;
+        if (mod && e.key.toLowerCase() === "s") {
+          e.preventDefault();
+          flushPendingSave().then(() => showToast("메모가 저장되었습니다.", "success"));
+        } else if (mod && e.key.toLowerCase() === "e") {
+          e.preventDefault();
+          togglePreviewMode();
+        } else if (e.altKey && e.key.toLowerCase() === "n") {
+          e.preventDefault();
+          createNewMemo();
+        } else if (e.key === "Escape") {
+          closeMoreMenu();
+          closeLockModal();
+          closeLightbox();
+        }
+      });
+    });
+  </script>
+</body>
+</html>
