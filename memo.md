@@ -4,17 +4,22 @@
 * **프로젝트명:** You-tility (웹 유틸리티 도구 모음)
 * **배포 주소:** https://ddp-doryeonnim.github.io/you-tility/
 * **저장소:** https://github.com/DDP-Doryeonnim/you-tility
+* **로컬 작업 경로:** `E:\조재성\개발 테스트\you-tility`
+* **로컬 실행 도구:** 바탕화면 `You-tility_agy.bat` (UTF-8 / `chcp 65001` / `agy` 자동 탐색 원클릭 실행)
 
 #### 2. 기술 및 파일 구조
 * 별도의 프레임워크나 빌드 도구 없는 **순수 HTML / CSS / JavaScript 단일 파일(Single-File)** 구조입니다.
-* 루트 폴더 안에 총 11개의 `.html` 파일과 `memo.md`가 평면(Flat) 구조로 배치되어 있으며, 각 `.html` 파일 내부에 스타일과 스크립트가 통합되어 있습니다.
-  * `index.html`, `screen-laser.html`, `pdf-editor.html`, `snapdrop-share.html`, `doc-scanner.html`, `ringtone-maker.html`, `ocr-scanner.html`, `data-decoder.html`, `image-diff.html`, `text-diff.html`, `image-converter.html`, `memo.md`
+* 루트 폴더 안에 총 13개의 `.html` 파일과 `memo.md`가 평면(Flat) 구조로 배치되어 있으며, 각 `.html` 파일 내부에 스타일과 스크립트가 통합되어 있습니다.
+  * `index.html`, `clip-sync.html`, `image-converter.html`, `snapdrop-share.html`, `pdf-editor.html`, `ringtone-maker.html`, `doc-scanner.html`, `text-diff.html`, `image-diff.html`, `data-decoder.html`, `ocr-scanner.html`, `screen-laser.html`, `smart-memo.html`, `memo.md`
 
 #### 3. Gemini 작업 절대 규칙
 1. **기존 코드 및 디자인 보존:** 요청받지 않은 기존 레이아웃, CSS 스타일, 정상 작동하는 기능을 임의로 삭제하거나 변경하지 않습니다.
 2. **검증 완료 경로 코드 잠금 (변경 불가):** 아래 4번 항목에서 **정상 작동 검증 완료**로 표기된 `screen-laser.html`의 6개 송수신 경로 로직(`DIRECTION_ROUTES`, WebRTC 및 WSS 바이너리 캔버스 엔진)은 사용자의 별도 명시적 지시가 있을 때까지 절대 변경하지 않습니다.
 3. **명확한 수정 안내:** 코드를 수정할 때는 대상 파일명과 수정할 위치(또는 전체 코드)를 명확히 구분해 바로 적용할 수 있도록 제공합니다.
 4. **단계별 진행:** 한 번에 너무 많은 작업을 몰아서 제안하지 않고, 단계별로 확인하며 진행합니다.
+5. **로컬 `agy` ↔ 웹 노트북 역할 분담:**
+   * **로컬 `agy` (`Antigravity CLI`):** 집 PC에서 대화·기획·코드 생성·수정·디버깅·GitHub 커밋/푸시까지 원스톱 처리
+   * **웹 제미나이 노트북:** 화면 캡처 기반 버그 분석, 외부/모바일 아이디어 정리, 인수인계서(`memo.md`) 관리 (노트북에는 구버전 `.txt` 소스를 두지 않고 `memo.md`와 `도련님 인텔리전스 컨텍스트`만 유지)
 
 #### 4. 현재 진행 상태 및 다음 할 일
 * **완료 (기본 구축):** VS Code ↔ GitHub ↔ Gemini 노트북 연동 및 배포 테스트 완료
@@ -46,9 +51,33 @@
     * `끝내기`/`종료` 통합 (2곳 → **상단 헤더 1곳** `[■ 끝내기]`, 하단 플로팅 독은 순수 주석 도구 `레이저·펜·동그라미·지우기`만 유지)
     * 불필요한 노란색 자동재생 잠금 해제 배너(`#iosForcePlayBanner`) 및 `forceUnlockVideoPlayback()` 관련 HTML·JS 코드 완전 삭제
   * **안정성 디버깅 반영:** `updateEmptyStageUI()` 단일화로 문구 충돌 방지, `updateFullscreenLabels()` null 참조 제거, `stopAllSharingAndDisconnect()` 종료 상태 초기화 순서 보정
+* **완료 (2026-11-24 / 신기능 `clip-sync.html` v1.0 신규 제작, `index.html` 개편 및 파비콘 적용):**
+  * **`clip-sync.html` v1.0 (실시간 클립보드 · 텍스트 슝) 신규 추가:**
+    * **초간결 2단계 UX:** 1단계 QR·4자리 PIN 연결 화면(`#stepConnectView`)에서 스마트폰 QR 스캔(`?pin=XXXX`) 또는 4자리 번호 입력 시 양쪽 기기가 동시에 2단계 1:1 양방향 클립보드 채팅창(`#stepChatView`)으로 자동 전환
+    * **통신·보안 엔진:** 3중 MQTT WSS(EMQX · HiveMQ · Eclipse) 동시 접속, PIN 기반 SHA-256 토픽 + AES-GCM 종단간 암호화(비HTTPS 안전 폴백), `msgId` 중복 제거 및 `CLIP_ACK` 미수신 시 자동 재전송(최대 2회)
+    * **원클릭 클립보드·안정성:** 말풍선별 `[📋 복사]`(`execCommand` 폴백 포함), URL 자동 감지 시 `[🔗 열기]`(`http:`/`https:`만 허용), 하단 `[📋 클립보드 붙여넣기]`·`[🚀 슝 전송]`, 백그라운드 복귀(`visibilitychange`) 자동 채널 복구, 종료(`pagehide`) 시 사전 암호화 `BYE` 동기 전송, 서버·로컬 저장 없음(종료 시 즉시 삭제)
+  * **`index.html` 메인 대시보드 4×3 카드 개편 및 파비콘 적용:**
+    * 기존 11번 `유튜브 MP3 추출 (NAS)` 카드 제거
+    * 신규 `01. 실시간 클립보드 · 텍스트 슝` (`./clip-sync.html`) 카드를 최상단 01번에 전용 네온 SVG 일러스트와 함께 배치
+    * 기존 01~10번 도구를 모두 +1 이동하여 02~11번으로 재정렬 (`02. 이미지 포맷·크기 변환` ~ `11. 실시간 화면 공유 및 레이저 포인터`)
+    * 브라우저 탭 및 즐겨찾기 아이콘을 **🛠️ 인라인 SVG 파비콘**으로 변경
+* **완료 (2026-12-03 / 로컬 `agy` 원스톱 개발 환경 구축 · `index.html` 12번 교체 · `smart-memo.html` v1.0 배포 완료):**
+  * **로컬 `agy` (`Antigravity CLI`) 원클릭 실행 및 자동 배포 환경 세팅:**
+    * 웹 브라우저 코드 생성 렉을 제거하기 위해 로컬 작업 폴더(`E:\조재성\개발 테스트\you-tility`)에서 직접 대화·코딩·`git push`를 처리하는 `agy` (Gemini 4 Neon) 워크플로우 전환
+    * 바탕화면 `You-tility_agy.bat` 완성 (`chcp 65001` UTF-8 한글 경로 깨짐 방지, `agy` 경로 자동 탐색, `cmd /k` 창 유지)
+    * `git push origin main` 영구 자동 허용(`3번`, `settings.json` 저장) 적용
+    * 외부 원격 활용 기준 정리: 집 PC에서는 `You-tility_agy.bat` 원스톱 작업, 외부에서는 웹 제미나이 아이디어 정리 + 필요 시 크롬 원격 데스크톱 활용
+  * **노트북 소스 경량화:**
+    * 웹 노트북에 등록되어 있던 구버전 `.txt` 소스 파일 일괄 삭제 → `memo.md` 및 `도련님 인텔리전스 컨텍스트` 2개만 유지
+  * **`index.html` 12번 메뉴 교체 및 신기능 `smart-memo.html` v1.0 배포·동작 검증 완료:**
+    * **`index.html`:** 기존 12번 `+ 새 기능 제안하기` 카드 제거 → `12. 만능 메모장` (`./smart-memo.html`, `category: "ai"`, `status: "LIVE"`, `cardStyle: "cyan-pink"`, 전용 네온 SVG 일러스트, 클릭 즉시 이동 연결) 교체 완료
+    * **`smart-memo.html` v1.0 (버튼 없는 미니멀 만능 메모장):** `agy`에서 기획·제작·디버깅·GitHub 커밋/푸시까지 일괄 처리 및 배포 정상 동작 확인
+      * **미니멀 레이아웃:** 초슬림 상단바(대시보드·목록 토글·새 메모·`[···]` 통합 메뉴), 접이식 좌측 목록(미니 검색창·호버 고정/삭제), 다크 네온 톤 순수 백지 중앙 에디터, 하단 자동저장·글자 수 상태바
+      * **스마트 기능:** 버튼 없는 실시간 수식 자동 계산, 간편 체크리스트(`[]`) 및 마크다운(`#`, `**굵게**`), URL·전화번호·계좌번호 자동 인식 복사/열기, 이미지 `Ctrl+V` 및 `.txt`/`.md` 파일 드래그 열기, `[···]` 통합 메뉴(전체 복사, 텍스트 정리, AES 비밀 메모 잠금, 음성 받아쓰기, `.txt`/`.md` 저장 및 `.json` 전체 백업)
 * **다음 작업:**
-  * `screen-laser.html` v4.5 최종 배포 후 실기기 점검 (송출자 팝업 자동 오픈 / 수신자 자동 스크롤 및 중앙 버튼 미표시 / 노란 배너 미노출 / 안드로이드 카메라·사진 송출 정상 동작 확인)
-  * (선택) 다른 유틸리티 도구 기능 개선 또는 신규 도구 추가
+  * `smart-memo.html` v1.0 실사용 중 필요한 세부 기능 보완
+  * (선택) 로컬 저장소 루트에 `GEMINI.md` 추가하여 `agy`에서도 호칭·프로젝트 규칙 자동 연동
+  * (선택) 기존 유틸리티 도구 개선 또는 신규 도구 추가
 
 #### 5. 대화 마무리 규칙
 * 사용자가 "인수인계서 업데이트해 줘"라고 요청하면, 오늘 수정한 파일과 변경된 기능 내역을 위 **4번 항목**에 바로 덮어쓸 수 있도록 정리해 줍니다.
