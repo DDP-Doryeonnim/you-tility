@@ -1,0 +1,611 @@
+<!-- 개인 Cloudflare Worker 연동: 아래 API_ENDPOINTS 배열 맨 위에 { name: "my-worker", type: "worker", url: "https://내워커.workers.dev" } 한 줄 추가 -->
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>인스타그램 릴스 다운로더 | You-틸리티</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎬%3C/text%3E%3C/svg%3E" />
+
+  <!-- Pretendard Font -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    :root {
+      --bg-deep: #070A12;
+      color-scheme: dark;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-deep);
+      color: #F8FAFC;
+      overflow: hidden;
+    }
+
+    /* You-tility 다크 네온 오로라 배경 */
+    .aurora-bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(circle at 20% 10%, rgba(34, 211, 238, 0.16) 0%, transparent 45%),
+        radial-gradient(circle at 80% 15%, rgba(244, 114, 182, 0.15) 0%, transparent 45%),
+        radial-gradient(circle at 50% 88%, rgba(139, 92, 246, 0.12) 0%, transparent 52%);
+    }
+
+    .app-shell {
+      position: relative;
+      z-index: 1;
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* 네온 그라데이션 입력 박스 */
+    .neon-input-wrap {
+      position: relative;
+      border-radius: 16px;
+      background: rgba(13, 18, 30, 0.9);
+      transition: box-shadow 0.22s ease;
+    }
+    .neon-input-wrap::before {
+      content: "";
+      position: absolute;
+      inset: -1.5px;
+      border-radius: 17.5px;
+      padding: 1.5px;
+      background: linear-gradient(100deg, #22D3EE 0%, #818CF8 50%, #F43F5E 100%);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+    }
+    .neon-input-wrap:focus-within {
+      box-shadow: 0 0 30px rgba(34, 211, 238, 0.28), 0 0 30px rgba(244, 63, 94, 0.22);
+    }
+
+    /* 네온 실행 버튼 */
+    .neon-action-btn {
+      background: linear-gradient(115deg, #22D3EE 0%, #6366F1 52%, #EC4899 100%);
+      box-shadow: 0 8px 28px -6px rgba(34, 211, 238, 0.4), 0 8px 28px -6px rgba(236, 72, 153, 0.36);
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), filter 0.18s ease, box-shadow 0.18s ease, opacity 0.18s ease;
+    }
+    .neon-action-btn:hover:not(:disabled) {
+      filter: brightness(1.08);
+      box-shadow: 0 10px 34px -4px rgba(34, 211, 238, 0.55), 0 10px 34px -4px rgba(236, 72, 153, 0.48);
+    }
+    .neon-action-btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+    .neon-action-btn:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      border: 2.5px solid rgba(255, 255, 255, 0.3);
+      border-top-color: #FFFFFF;
+      animation: spin 0.75s linear infinite;
+    }
+  </style>
+</head>
+<body>
+  <div class="aurora-bg" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- ==================== 초슬림 상단바 ==================== -->
+    <header class="shrink-0 h-[52px] px-3 sm:px-5 border-b border-slate-800/70 bg-[#080C16]/80 backdrop-blur-md flex items-center gap-2.5">
+      <a
+        href="./index.html"
+        class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition shrink-0"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+        </svg>
+        대시보드
+      </a>
+      <span class="text-slate-700 select-none">|</span>
+      <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-slate-100 truncate">
+        인스타그램 릴스 다운로더
+      </h1>
+    </header>
+
+    <!-- ==================== 중앙 단일 실행 워크스페이스 ==================== -->
+    <main class="flex-1 flex items-center justify-center px-5 pb-10">
+      <div class="w-full max-w-[520px] flex flex-col gap-3.5">
+        <!-- 1) URL 입력창 -->
+        <div class="neon-input-wrap flex items-center px-4 h-[54px] sm:h-[58px]">
+          <input
+            id="reelsUrlInput"
+            type="url"
+            inputmode="url"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
+            placeholder="https://www.instagram.com/reel/..."
+            aria-label="인스타그램 릴스 URL"
+            class="w-full bg-transparent text-slate-100 placeholder-slate-500 text-sm sm:text-base focus:outline-none"
+          />
+        </div>
+
+        <!-- 2) OS별 자동 최적화 단일 실행 버튼 -->
+        <button
+          id="actionBtn"
+          type="button"
+          class="neon-action-btn w-full h-[54px] sm:h-[56px] rounded-2xl text-white font-extrabold text-base tracking-tight flex items-center justify-center gap-2.5 select-none cursor-pointer"
+        >
+          <span id="btnSpinner" class="spinner hidden" aria-hidden="true"></span>
+          <span id="btnLabel">다운로드</span>
+        </button>
+
+        <!-- 3) 1줄 상태 텍스트 -->
+        <p
+          id="statusLine"
+          role="status"
+          aria-live="polite"
+          class="min-h-[22px] text-center text-xs sm:text-sm font-semibold text-slate-400 truncate px-2"
+        ></p>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    /* ============================================================================
+     *  클라이언트 중계 API 멀티 폴백 엔드포인트 (1순위 실패 시 순차 자동 재시도)
+     *  - 개인 reels-proxy-worker.js 배포 후 최상단에 { name: "my-worker", type: "worker", url: "https://내워커.workers.dev" } 추가
+     * ============================================================================ */
+    const API_ENDPOINTS = [
+      { name: "cobalt-imput",     type: "cobalt",     url: "https://api.cobalt.tools/" },
+      { name: "cobalt-canine",    type: "cobalt",     url: "https://cobalt-api.kwiatekmiki.com/" },
+      { name: "cobalt-blossom",   type: "cobalt",     url: "https://co.eepy.today/" },
+      { name: "cors-allorigins",  type: "cors-embed", url: "https://api.allorigins.win/raw?url=" },
+      { name: "cors-corsproxy",   type: "cors-embed", url: "https://corsproxy.io/?" },
+      { name: "cors-codetabs",    type: "cors-embed", url: "https://api.codetabs.com/v1/proxy?quest=" }
+    ];
+
+    /* MP4 바이너리 CORS 우회 보조 프록시 (직접 fetch가 CORS 차단될 때만 사용) */
+    const MEDIA_PROXY_PREFIXES = [
+      "https://corsproxy.io/?",
+      "https://api.codetabs.com/v1/proxy?quest="
+    ];
+
+    const REQUEST_TIMEOUT_MS = 12000;
+    const MEDIA_TIMEOUT_MS = 28000;
+
+    // ---------------- OS 자동 감지 ----------------
+    function detectOS() {
+      const ua = navigator.userAgent || "";
+      const isIPadOS = navigator.platform === "MacIntel" && (navigator.maxTouchPoints || 0) > 1;
+      if (/iPhone|iPad|iPod/i.test(ua) || isIPadOS) return "ios";
+      if (/Android/i.test(ua)) return "android";
+      return "pc";
+    }
+
+    const CURRENT_OS = detectOS();
+
+    // ---------------- DOM 참조 ----------------
+    const urlInput = document.getElementById("reelsUrlInput");
+    const actionBtn = document.getElementById("actionBtn");
+    const btnSpinner = document.getElementById("btnSpinner");
+    const btnLabel = document.getElementById("btnLabel");
+    const statusLine = document.getElementById("statusLine");
+
+    let isProcessing = false;
+    let lastCompletedUrl = "";
+    let defaultBtnText = "다운로드";
+
+    // ---------------- 상태 텍스트 제어 ----------------
+    function setStatus(message, tone = "muted") {
+      if (!statusLine) return;
+      const toneClass = {
+        muted:   "text-slate-400",
+        loading: "text-cyan-300",
+        success: "text-emerald-400",
+        error:   "text-rose-400"
+      };
+      statusLine.className = `min-h-[22px] text-center text-xs sm:text-sm font-semibold truncate px-2 ${toneClass[tone] || toneClass.muted}`;
+      statusLine.textContent = message || "";
+    }
+
+    function setBusy(busy, labelText) {
+      isProcessing = busy;
+      if (actionBtn) actionBtn.disabled = busy;
+      if (urlInput) urlInput.readOnly = busy;
+      if (btnSpinner) btnSpinner.classList.toggle("hidden", !busy);
+      if (btnLabel) btnLabel.textContent = busy ? (labelText || "추출 중...") : defaultBtnText;
+    }
+
+    // ---------------- URL 파싱 & 추적 파라미터 자동 정제 ----------------
+    function sanitizeInstagramUrl(rawInput) {
+      const text = String(rawInput || "").trim();
+      if (!text) return null;
+
+      const match = text.match(/https?:\/\/(?:www\.|m\.)?instagram\.com\/(?:[^/\s]+\/)?(reel|reels|p)\/([A-Za-z0-9_-]+)/i);
+      if (!match) return null;
+
+      const rawType = match[1].toLowerCase();
+      const type = rawType === "reels" ? "reel" : rawType;
+      const shortcode = match[2];
+      return `https://www.instagram.com/${type}/${shortcode}/`;
+    }
+
+    // ---------------- 타임아웃 지원 fetch ----------------
+    async function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await fetch(url, { ...options, signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    // ---------------- 파일명 생성 (reels_YYYYMMDD_HHMMSS.mp4) ----------------
+    function buildFilename() {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      const datePart = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+      const timePart = `${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+      return `reels_${datePart}_${timePart}.mp4`;
+    }
+
+    // ---------------- HTML 임베드에서 원본 MP4 URL 파싱 ----------------
+    function extractVideoUrlFromHtml(html) {
+      if (!html || typeof html !== "string") return null;
+
+      const patterns = [
+        /"video_url"\s*:\s*"(https?:\\\/\\\/[^"]+)"/i,
+        /"video_url"\s*:\s*"(https?:\/\/[^"]+)"/i,
+        /property=["']og:video(?::secure_url)?["'][^>]+content=["'](https?:\/\/[^"']+)["']/i,
+        /content=["'](https?:\/\/[^"']+)["'][^>]+property=["']og:video(?::secure_url)?["']/i,
+        /<video[^>]+src=["'](https?:\/\/[^"']+)["']/i,
+        /"contentUrl"\s*:\s*"(https?:[^"]+\.mp4[^"]*)"/i
+      ];
+
+      for (const regex of patterns) {
+        const m = html.match(regex);
+        if (m && m[1]) {
+          const decoded = m[1]
+            .replace(/\\u0026/gi, "&")
+            .replace(/\\u002F/gi, "/")
+            .replace(/\\\//g, "/")
+            .replace(/&amp;/g, "&")
+            .trim();
+          if (/^https?:\/\//i.test(decoded)) {
+            return decoded;
+          }
+        }
+      }
+      return null;
+    }
+
+    // ---------------- 단일 엔드포인트 호출 ----------------
+    async function queryEndpoint(endpoint, cleanUrl) {
+      if (endpoint.type === "worker") {
+        const base = endpoint.url.replace(/\/$/, "");
+        const res = await fetchWithTimeout(`${base}/?url=${encodeURIComponent(cleanUrl)}`, {
+          method: "GET",
+          headers: { "Accept": "application/json" }
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const mediaUrl = data.proxyUrl || data.url;
+        if (!mediaUrl) throw new Error("No video URL");
+        return { mediaUrl, fallbackUrl: data.url || mediaUrl, preferDirectBlob: true };
+      }
+
+      if (endpoint.type === "cobalt") {
+        const res = await fetchWithTimeout(endpoint.url, {
+          method: "POST",
+          headers: {
+            "Accept": "application/json",
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            url: cleanUrl,
+            videoQuality: "max",
+            downloadMode: "auto"
+          })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        if ((data.status === "tunnel" || data.status === "redirect") && data.url) {
+          return { mediaUrl: data.url, fallbackUrl: data.url, preferDirectBlob: true };
+        }
+        if (data.status === "picker" && Array.isArray(data.picker)) {
+          const videoItem = data.picker.find((item) => item && item.type === "video" && item.url) || data.picker.find((item) => item && item.url);
+          if (videoItem && videoItem.url) {
+            return { mediaUrl: videoItem.url, fallbackUrl: videoItem.url, preferDirectBlob: true };
+          }
+        }
+        throw new Error(data.error?.code || "Cobalt empty response");
+      }
+
+      if (endpoint.type === "cors-embed") {
+        const embedTargets = [
+          `${cleanUrl}embed/captioned/`,
+          `${cleanUrl}embed/`
+        ];
+        for (const pageUrl of embedTargets) {
+          const proxyUrl = `${endpoint.url}${encodeURIComponent(pageUrl)}`;
+          const res = await fetchWithTimeout(proxyUrl, { method: "GET" });
+          if (!res.ok) continue;
+          const html = await res.text();
+          const videoUrl = extractVideoUrlFromHtml(html);
+          if (videoUrl) {
+            return { mediaUrl: videoUrl, fallbackUrl: videoUrl, preferDirectBlob: false };
+          }
+        }
+        throw new Error("Embed video URL not found");
+      }
+
+      throw new Error("Unsupported endpoint type");
+    }
+
+    // ---------------- 멀티 폴백 URL 추출 ----------------
+    async function resolveVideoMedia(cleanUrl) {
+      for (const endpoint of API_ENDPOINTS) {
+        try {
+          const result = await queryEndpoint(endpoint, cleanUrl);
+          if (result && result.mediaUrl) {
+            return result;
+          }
+        } catch (_) {
+          // 1순위 실패 시 다음 엔드포인트로 자동 재시도
+        }
+      }
+      throw new Error("영상을 추출할 수 없습니다 (비공개 게시물이거나 일시적 제한)");
+    }
+
+    // ---------------- MP4 Blob 확보 (직접 → 프록시 폴백) ----------------
+    async function fetchVideoBlob(mediaInfo) {
+      const candidates = [mediaInfo.mediaUrl];
+      const rawUrl = mediaInfo.fallbackUrl || mediaInfo.mediaUrl;
+      for (const prefix of MEDIA_PROXY_PREFIXES) {
+        candidates.push(`${prefix}${encodeURIComponent(rawUrl)}`);
+      }
+
+      for (const candidateUrl of candidates) {
+        try {
+          const res = await fetchWithTimeout(candidateUrl, { method: "GET" }, MEDIA_TIMEOUT_MS);
+          if (!res.ok) continue;
+          const contentType = (res.headers.get("Content-Type") || "").toLowerCase();
+          if (contentType.includes("text/html") || contentType.includes("application/json")) continue;
+
+          const blob = await res.blob();
+          if (blob && blob.size > 10000) {
+            return blob.type === "video/mp4" ? blob : new Blob([blob], { type: "video/mp4" });
+          }
+        } catch (_) {
+          // 다음 후보 URL 시도
+        }
+      }
+      return null;
+    }
+
+    // ---------------- 일반 브라우저 파일 저장 트리거 ----------------
+    function triggerBlobDownload(blob, filename) {
+      const objectUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objectUrl;
+      a.download = filename;
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 15000);
+    }
+
+    function triggerDirectUrlFallback(mediaUrl, filename) {
+      const a = document.createElement("a");
+      a.href = mediaUrl;
+      a.download = filename;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    // ---------------- OS별 최적 저장 실행 ----------------
+    async function saveVideoForOS(blob, fallbackUrl, filename) {
+      if (!blob) {
+        triggerDirectUrlFallback(fallbackUrl, filename);
+        return "완료 (직접 다운로드)";
+      }
+
+      if (CURRENT_OS === "ios") {
+        try {
+          const mp4File = new File([blob], filename, { type: "video/mp4" });
+          if (typeof navigator.share === "function" && (!navigator.canShare || navigator.canShare({ files: [mp4File] }))) {
+            await navigator.share({ files: [mp4File], title: filename });
+            return "완료 (사진첩에 비디오 저장)";
+          }
+        } catch (_) {
+          // 공유 시트 미지원 · 사용자 취소 · 제스처 만료 시 일반 다운로드 자동 폴백
+        }
+        triggerBlobDownload(blob, filename);
+        return "완료 (파일 다운로드)";
+      }
+
+      // PC 및 안드로이드: Blob <a download> 즉시 저장
+      triggerBlobDownload(blob, filename);
+      return `완료 (${filename})`;
+    }
+
+    // ---------------- 전체 추출·다운로드 파이프라인 ----------------
+    async function runDownloadPipeline(rawUrl) {
+      if (isProcessing) return;
+
+      const cleanUrl = sanitizeInstagramUrl(rawUrl);
+      if (!cleanUrl) {
+        setStatus("유효한 인스타그램 릴스/게시물 URL을 입력해 주세요", "error");
+        if (urlInput) urlInput.focus();
+        return;
+      }
+
+      if (urlInput) urlInput.value = cleanUrl;
+      setBusy(true, "추출 중...");
+      setStatus("최고 화질 MP4 추출 중...", "loading");
+
+      try {
+        const mediaInfo = await resolveVideoMedia(cleanUrl);
+        setStatus("MP4 파일 준비 중...", "loading");
+
+        const filename = buildFilename();
+        const blob = await fetchVideoBlob(mediaInfo);
+        const doneMsg = await saveVideoForOS(blob, mediaInfo.fallbackUrl || mediaInfo.mediaUrl, filename);
+
+        lastCompletedUrl = cleanUrl;
+        setStatus(doneMsg, "success");
+      } catch (err) {
+        setStatus(err && err.message ? err.message : "다운로드 중 오류가 발생했습니다", "error");
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    // ---------------- 모바일 원탭 클립보드 읽기 & 즉시 실행 ----------------
+    async function handleMobileActionClick() {
+      if (isProcessing) return;
+
+      const currentInputClean = sanitizeInstagramUrl(urlInput ? urlInput.value : "");
+      // 입력창에 아직 실행하지 않은 유효한 URL이 직접 입력돼 있으면 바로 실행
+      if (currentInputClean && currentInputClean !== lastCompletedUrl) {
+        await runDownloadPipeline(currentInputClean);
+        return;
+      }
+
+      // 클립보드에서 인스타그램 URL 읽기 시도
+      let clipText = "";
+      let clipboardDenied = false;
+
+      if (navigator.clipboard && typeof navigator.clipboard.readText === "function") {
+        try {
+          clipText = await navigator.clipboard.readText();
+        } catch (_) {
+          clipboardDenied = true;
+        }
+      } else {
+        clipboardDenied = true;
+      }
+
+      const clipClean = sanitizeInstagramUrl(clipText);
+      if (clipClean) {
+        await runDownloadPipeline(clipClean);
+        return;
+      }
+
+      // 클립보드에 새 URL이 없지만 입력창에 기존 유효 URL이 있으면 재다운로드 허용
+      if (currentInputClean) {
+        await runDownloadPipeline(currentInputClean);
+        return;
+      }
+
+      // 클립보드 권한 거부 또는 미지원 시 입력창 포커스로 자연스럽게 붙여넣기 유도
+      if (clipboardDenied) {
+        if (urlInput) {
+          urlInput.focus();
+          try { urlInput.select(); } catch (_) {}
+        }
+        setStatus("입력창을 길게 눌러 릴스 링크를 붙여넣어 주세요", "muted");
+        return;
+      }
+
+      setStatus("클립보드에 인스타그램 릴스 링크가 없습니다", "error");
+    }
+
+    // ---------------- OS별 UI 및 이벤트 초기화 ----------------
+    function initInterface() {
+      if (!urlInput || !actionBtn || !btnLabel) return;
+
+      if (CURRENT_OS === "ios") {
+        defaultBtnText = "📋 붙여넣기 & 저장";
+        actionBtn.classList.remove("h-[54px]", "sm:h-[56px]");
+        actionBtn.classList.add("h-[62px]", "text-[17px]");
+      } else if (CURRENT_OS === "android") {
+        defaultBtnText = "📋 붙여넣기 & 다운로드";
+        actionBtn.classList.remove("h-[54px]", "sm:h-[56px]");
+        actionBtn.classList.add("h-[62px]", "text-[17px]");
+      } else {
+        defaultBtnText = "다운로드";
+      }
+      btnLabel.textContent = defaultBtnText;
+
+      // PC 접속 시 입력창 자동 포커스
+      if (CURRENT_OS === "pc") {
+        setTimeout(() => {
+          try { urlInput.focus(); } catch (_) {}
+        }, 40);
+      }
+
+      // 단일 실행 버튼 클릭
+      actionBtn.addEventListener("click", () => {
+        if (CURRENT_OS === "pc") {
+          runDownloadPipeline(urlInput.value);
+        } else {
+          handleMobileActionClick();
+        }
+      });
+
+      // Enter 키 즉시 실행 (전 OS 지원)
+      urlInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          runDownloadPipeline(urlInput.value);
+        }
+      });
+
+      // 붙여넣기(Ctrl+V 및 모바일 직접 붙여넣기) 즉시 자동 실행
+      urlInput.addEventListener("paste", (e) => {
+        const pasted = (e.clipboardData && e.clipboardData.getData("text")) || "";
+        const clean = sanitizeInstagramUrl(pasted);
+        if (clean) {
+          e.preventDefault();
+          urlInput.value = clean;
+          runDownloadPipeline(clean);
+        }
+      });
+
+      // PC 화면 어디서든 Ctrl+V 시 즉시 다운로드 (입력창 포커스 잃었을 때도 동작)
+      if (CURRENT_OS === "pc") {
+        document.addEventListener("paste", (e) => {
+          if (e.target === urlInput || isProcessing) return;
+          const pasted = (e.clipboardData && e.clipboardData.getData("text")) || "";
+          const clean = sanitizeInstagramUrl(pasted);
+          if (clean) {
+            e.preventDefault();
+            urlInput.value = clean;
+            runDownloadPipeline(clean);
+          }
+        });
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", initInterface);
+  </script>
+</body>
+</html>
