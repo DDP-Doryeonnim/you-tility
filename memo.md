@@ -9,8 +9,8 @@
 
 #### 2. 기술 및 파일 구조
 * 별도의 프레임워크나 빌드 도구 없는 **순수 HTML / CSS / JavaScript 단일 파일(Single-File)** 구조입니다.
-* 루트 폴더 안에 총 13개의 `.html` 파일과 `memo.md`가 평면(Flat) 구조로 배치되어 있으며, 각 `.html` 파일 내부에 스타일과 스크립트가 통합되어 있습니다.
-  * `index.html`, `clip-sync.html`, `image-converter.html`, `snapdrop-share.html`, `pdf-editor.html`, `ringtone-maker.html`, `doc-scanner.html`, `text-diff.html`, `image-diff.html`, `data-decoder.html`, `ocr-scanner.html`, `screen-laser.html`, `smart-memo.html`, `memo.md`
+* 루트 폴더 안에 총 14개의 `.html` 파일과 `reels-proxy-worker.js`, `memo.md`가 평면(Flat) 구조로 배치되어 있으며, 각 `.html` 파일 내부에 스타일과 스크립트가 통합되어 있습니다.
+  * `index.html`, `clip-sync.html`, `image-converter.html`, `snapdrop-share.html`, `pdf-editor.html`, `ringtone-maker.html`, `doc-scanner.html`, `text-diff.html`, `image-diff.html`, `data-decoder.html`, `ocr-scanner.html`, `screen-laser.html`, `smart-memo.html`, `reels-downloader.html`, `reels-proxy-worker.js`, `memo.md`
 
 #### 3. Gemini 작업 절대 규칙
 1. **기존 코드 및 디자인 보존:** 요청받지 않은 기존 레이아웃, CSS 스타일, 정상 작동하는 기능을 임의로 삭제하거나 변경하지 않습니다.
@@ -74,10 +74,20 @@
     * **`smart-memo.html` v1.0 (버튼 없는 미니멀 만능 메모장):** `agy`에서 기획·제작·디버깅·GitHub 커밋/푸시까지 일괄 처리 및 배포 정상 동작 확인
       * **미니멀 레이아웃:** 초슬림 상단바(대시보드·목록 토글·새 메모·`[···]` 통합 메뉴), 접이식 좌측 목록(미니 검색창·호버 고정/삭제), 다크 네온 톤 순수 백지 중앙 에디터, 하단 자동저장·글자 수 상태바
       * **스마트 기능:** 버튼 없는 실시간 수식 자동 계산, 간편 체크리스트(`[]`) 및 마크다운(`#`, `**굵게**`), URL·전화번호·계좌번호 자동 인식 복사/열기, 이미지 `Ctrl+V` 및 `.txt`/`.md` 파일 드래그 열기, `[···]` 통합 메뉴(전체 복사, 텍스트 정리, AES 비밀 메모 잠금, 음성 받아쓰기, `.txt`/`.md` 저장 및 `.json` 전체 백업)
+* **완료 (2026-12-04 / 신기능 `reels-downloader.html` v1.0 신규 제작·실기기 검증, `reels-proxy-worker.js` 생성, `index.html` 13~15번 슬롯 추가):**
+  * **`index.html` 13·14·15번 슬롯 확장 (기존 01~12번 100% 무변경 보존):**
+    * `13. 인스타그램 릴스 다운로더` (`./reels-downloader.html`, `category: "media"`, `badge: "LIVE"`, `cardClass: "card-neon-cyan-pink"`, 전용 네온 릴스 다운로드 인라인 SVG 일러스트, 클릭 즉시 이동) 추가
+    * `14. 준비 중 (빈 슬롯)`, `15. 준비 중 (빈 슬롯)` (`category: "all"`, `badge: "COMING SOON"`, `cardClass: "card-dashed"`, 미니멀 점선 `+` SVG) 추가
+  * **`reels-downloader.html` v1.0 (인스타그램 릴스 다운로더 — 극단적 심플 UI & 아이폰 실기기 검증 완료):**
+    * **멀티 폴백 추출 엔진 (`API_ENDPOINTS`) 및 MP4 무결성 검증:** 1~3순위 `btch-downloader` 공식 `CORS=*` 백엔드 3중 미러(`backend1~3.tioo.eu.org/igdl`), 4~5순위 독립 백엔드 `nayan-video-downloader`(`/ndown`, `/instagram`), 6순위 `parth-dl` 방식 `contextJSON` 이중 JSON 디코딩 안전망 구성. 실제 MP4 매직 바이트(`ftyp`) 검증·오류 URL 필터링 및 `/reel/`·`/reels/`·`/p/`·`/tv/`·`/share/` 링크 + `?igsh=` 추적 파라미터 자동 정제 지원.
+    * **극단적 심플 UI & OS별 자동 분기:** 초슬림 상단바(`← 대시보드` + 타이틀)와 중앙 `[URL 입력창 · 단일 실행 버튼 · 1줄 상태 텍스트]`만 배치(미리보기·화질 선택·푸터·API 안내문 완전 배제). **PC**(접속 시 자동 포커스·`Ctrl+V` 즉시 `reels_YYYYMMDD_HHMMSS.mp4` 저장), **iOS**(`[📋 붙여넣기 & 저장]` → `navigator.share({ files })` 사진첩 저장 우선·취소/미지원 시 일반 다운로드 폴백), **Android**(`[📋 붙여넣기 & 다운로드]` → Blob 즉시 저장).
+    * **iOS Safari 실기기 UX 최종 보정:** `maximum-scale=1.0, user-scalable=no` 뷰포트·입력창 `font-size: 16px` 고정·`overflow-x: hidden`으로 자동 확대 및 좌우 잘림 완전 차단, 붙여넣기·추출 시작 시 `dismissKeyboardAndResetViewport()`로 키보드 즉시 닫기 및 공유 시트 겹침 방지, 클립보드 읽기 성공 시 포커스 없이 공유 시트 직행(권한 거부 시에만 입력창 포커스), 완료 후 입력창 자동 비우기 및 초기 대기 상태 복귀.
+  * **`reels-proxy-worker.js` (초경량 Cloudflare Workers 중계기):** 추후 개인 무료 Cloudflare Workers 직접 연동용 38줄 ES Module 중계기(CORS + MP4 스트리밍 프록시)를 루트에 배치하고 `reels-downloader.html` 최상단 주석에만 1줄 연동법 표기.
 * **다음 작업:**
-  * `smart-memo.html` v1.0 실사용 중 필요한 세부 기능 보완
+  * `reels-downloader.html` 및 `smart-memo.html` 실사용 중 세부 기능 보완
+  * `index.html` 14·15번 빈 슬롯 신규 유틸리티 도구 기획 및 제작
+  * (선택) 개인 Cloudflare Workers 배포 시 `reels-proxy-worker.js`를 `reels-downloader.html` `API_ENDPOINTS` 1순위에 연동
   * (선택) 로컬 저장소 루트에 `GEMINI.md` 추가하여 `agy`에서도 호칭·프로젝트 규칙 자동 연동
-  * (선택) 기존 유틸리티 도구 개선 또는 신규 도구 추가
 
 #### 5. 대화 마무리 규칙
 * 사용자가 "인수인계서 업데이트해 줘"라고 요청하면, 오늘 수정한 파일과 변경된 기능 내역을 위 **4번 항목**에 바로 덮어쓸 수 있도록 정리해 줍니다.
