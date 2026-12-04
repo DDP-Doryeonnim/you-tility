@@ -3,7 +3,7 @@
 <html lang="ko" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>인스타그램 릴스 다운로더 | You-틸리티</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎬%3C/text%3E%3C/svg%3E" />
 
@@ -25,12 +25,15 @@
     }
 
     html, body {
+      width: 100%;
+      max-width: 100%;
       height: 100%;
       margin: 0;
       padding: 0;
       background-color: var(--bg-deep);
       color: #F8FAFC;
       overflow: hidden;
+      overflow-x: hidden;
     }
 
     /* You-tility 다크 네온 오로라 배경 */
@@ -48,11 +51,20 @@
     .app-shell {
       position: relative;
       z-index: 1;
+      width: 100%;
+      max-width: 100%;
       height: 100vh;
       height: 100dvh;
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      overflow-x: hidden;
+    }
+
+    /* iOS Safari 포커스 자동 줌인 차단 (font-size 16px 이상 고정) */
+    #reelsUrlInput {
+      font-size: 16px;
+      line-height: 1.4;
     }
 
     /* 네온 그라데이션 입력 박스 */
@@ -145,7 +157,7 @@
             spellcheck="false"
             placeholder="https://www.instagram.com/reel/..."
             aria-label="인스타그램 릴스 URL"
-            class="w-full bg-transparent text-slate-100 placeholder-slate-500 text-sm sm:text-base focus:outline-none"
+            class="w-full bg-transparent text-slate-100 placeholder-slate-500 text-[16px] sm:text-base focus:outline-none"
           />
         </div>
 
@@ -214,9 +226,29 @@
     let isProcessing = false;
     let lastCompletedUrl = "";
     let defaultBtnText = "다운로드";
+    let statusResetTimer = null;
+
+    // ---------------- 키보드 닫기 및 뷰포트 원복 ----------------
+    function dismissKeyboardAndResetViewport() {
+      try {
+        if (document.activeElement && typeof document.activeElement.blur === "function") {
+          document.activeElement.blur();
+        }
+        if (urlInput && typeof urlInput.blur === "function") {
+          urlInput.blur();
+        }
+        if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+          window.scrollTo(0, 0);
+        }
+      } catch (_) {}
+    }
 
     // ---------------- 상태 텍스트 제어 ----------------
     function setStatus(message, tone = "muted") {
+      if (statusResetTimer) {
+        clearTimeout(statusResetTimer);
+        statusResetTimer = null;
+      }
       if (!statusLine) return;
       const toneClass = {
         muted:   "text-slate-400",
@@ -574,9 +606,12 @@
       const cleanUrl = sanitizeInstagramUrl(rawUrl);
       if (!cleanUrl) {
         setStatus("유효한 인스타그램 릴스/게시물 URL을 입력해 주세요", "error");
-        if (urlInput) urlInput.focus();
+        if (CURRENT_OS === "pc" && urlInput) urlInput.focus();
         return;
       }
+
+      // 추출 시작 전 키보드·포커스 즉시 해제 및 화면 위치 복원 (공유 시트 겹침 방지)
+      dismissKeyboardAndResetViewport();
 
       if (urlInput) urlInput.value = cleanUrl;
       setBusy(true, "추출 중...");
@@ -588,7 +623,13 @@
         const doneMsg = await saveVideoForOS(result.blob, result.directUrl, filename);
 
         lastCompletedUrl = cleanUrl;
+        // 다운로드·공유 시트 완료 후 입력창을 깔끔하게 비우고 초기 대기 상태로 복귀
+        if (urlInput) urlInput.value = "";
+        dismissKeyboardAndResetViewport();
         setStatus(doneMsg, "success");
+        statusResetTimer = setTimeout(() => {
+          if (!isProcessing) setStatus("", "muted");
+        }, 3500);
       } catch (err) {
         setStatus(err && err.message ? err.message : "다운로드 중 오류가 발생했습니다", "error");
       } finally {
@@ -686,8 +727,19 @@
         if (clean) {
           e.preventDefault();
           urlInput.value = clean;
+          dismissKeyboardAndResetViewport();
           runDownloadPipeline(clean);
+          return;
         }
+        // iOS 등 일부 환경에서 paste 이벤트 직후 값이 반영되는 경우 자동 감지
+        setTimeout(() => {
+          const delayedClean = sanitizeInstagramUrl(urlInput.value);
+          if (delayedClean && !isProcessing) {
+            urlInput.value = delayedClean;
+            dismissKeyboardAndResetViewport();
+            runDownloadPipeline(delayedClean);
+          }
+        }, 0);
       });
 
       if (CURRENT_OS === "pc") {
