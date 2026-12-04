@@ -172,26 +172,26 @@
 
   <script>
     /* ============================================================================
-     *  클라이언트 중계 API 멀티 폴백 엔드포인트 (1순위 실패 시 순차 자동 재시도)
-     *  - 개인 reels-proxy-worker.js 배포 후 최상단에 { name: "my-worker", type: "worker", url: "https://내워커.workers.dev" } 추가
+     *  클라이언트 중계 API 멀티 폴백 엔드포인트 (실제 CORS + MP4 검증 완료)
+     *  - 개인 reels-proxy-worker.js 배포 후 맨 위에 { name: "my-worker", type: "worker", url: "https://내워커.workers.dev" } 추가
      * ============================================================================ */
     const API_ENDPOINTS = [
-      { name: "cobalt-imput",     type: "cobalt",     url: "https://api.cobalt.tools/" },
-      { name: "cobalt-canine",    type: "cobalt",     url: "https://cobalt-api.kwiatekmiki.com/" },
-      { name: "cobalt-blossom",   type: "cobalt",     url: "https://co.eepy.today/" },
-      { name: "cors-allorigins",  type: "cors-embed", url: "https://api.allorigins.win/raw?url=" },
-      { name: "cors-corsproxy",   type: "cors-embed", url: "https://corsproxy.io/?" },
-      { name: "cors-codetabs",    type: "cors-embed", url: "https://api.codetabs.com/v1/proxy?quest=" }
+      { name: "btch-backend1",   type: "btch",          url: "https://backend1.tioo.eu.org/igdl?url=" },
+      { name: "btch-backend2",   type: "btch",          url: "https://backend2.tioo.eu.org/igdl?url=" },
+      { name: "btch-backend3",   type: "btch",          url: "https://backend3.tioo.eu.org/igdl?url=" },
+      { name: "nayan-ndown",     type: "proxied-json",  proxy: "https://api.allorigins.win/raw?url=", url: "https://nayan-video-downloader.vercel.app/ndown?url=" },
+      { name: "nayan-instagram", type: "proxied-json",  proxy: "https://api.allorigins.win/raw?url=", url: "https://nayan-video-downloader.vercel.app/instagram?url=" },
+      { name: "embed-context",   type: "embed-context", proxy: "https://api.allorigins.win/raw?url=" }
     ];
 
-    /* MP4 바이너리 CORS 우회 보조 프록시 (직접 fetch가 CORS 차단될 때만 사용) */
+    /* MP4 바이너리 직접 fetch가 CORS 차단될 때만 사용하는 보조 프록시 */
     const MEDIA_PROXY_PREFIXES = [
-      "https://corsproxy.io/?",
+      "https://api.allorigins.win/raw?url=",
       "https://api.codetabs.com/v1/proxy?quest="
     ];
 
-    const REQUEST_TIMEOUT_MS = 12000;
-    const MEDIA_TIMEOUT_MS = 28000;
+    const API_TIMEOUT_MS = 14000;
+    const MEDIA_TIMEOUT_MS = 35000;
 
     // ---------------- OS 자동 감지 ----------------
     function detectOS() {
@@ -241,7 +241,15 @@
       const text = String(rawInput || "").trim();
       if (!text) return null;
 
-      const match = text.match(/https?:\/\/(?:www\.|m\.)?instagram\.com\/(?:[^/\s]+\/)?(reel|reels|p)\/([A-Za-z0-9_-]+)/i);
+      // 1) 최신 인스타그램 앱 공유 단축 URL (/share/reel/..., /share/p/..., /share/...)
+      const shareMatch = text.match(/https?:\/\/(?:www\.|m\.)?instagram\.com\/share\/(?:(reel|p)\/)?([A-Za-z0-9_-]+)/i);
+      if (shareMatch) {
+        const sub = shareMatch[1] ? `${shareMatch[1].toLowerCase()}/` : "";
+        return `https://www.instagram.com/share/${sub}${shareMatch[2]}/`;
+      }
+
+      // 2) 일반 릴스 / 게시물 / TV / 유저경로 포함 URL
+      const match = text.match(/https?:\/\/(?:www\.|m\.)?instagram\.com\/(?:[^/\s]+\/)?(reel|reels|p|tv)\/([A-Za-z0-9_-]+)/i);
       if (!match) return null;
 
       const rawType = match[1].toLowerCase();
@@ -250,8 +258,13 @@
       return `https://www.instagram.com/${type}/${shortcode}/`;
     }
 
+    function extractShortcode(cleanUrl) {
+      const m = String(cleanUrl || "").match(/\/(?:reel|p|tv)\/([A-Za-z0-9_-]+)/i);
+      return m ? m[1] : null;
+    }
+
     // ---------------- 타임아웃 지원 fetch ----------------
-    async function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
+    async function fetchWithTimeout(url, options = {}, timeoutMs = API_TIMEOUT_MS) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
@@ -270,21 +283,102 @@
       return `reels_${datePart}_${timePart}.mp4`;
     }
 
-    // ---------------- HTML 임베드에서 원본 MP4 URL 파싱 ----------------
-    function extractVideoUrlFromHtml(html) {
-      if (!html || typeof html !== "string") return null;
+    // ---------------- 유효 미디어 URL 필터링 (오류/가짜 URL 차단) ----------------
+    function isValidCandidateUrl(url) {
+      if (!url || typeof url !== "string") return false;
+      const trimmed = url.trim();
+      if (!/^https?:\/\//i.test(trimmed)) return false;
+      // snapsave.app&dl=1 같은 파싱 실패 더미 URL 및 정적 이미지 썸네일 제외
+      if (/snapsave\.app&/i.test(trimmed)) return false;
+      if (/\/thumb\?/i.test(trimmed)) return false;
+      if (/\.(?:jpe?g|png|webp|gif)(?:[?#]|$)/i.test(trimmed)) return false;
+      try {
+        new URL(trimmed);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
 
-      const patterns = [
+    // ---------------- 다양한 API JSON 응답에서 후보 MP4 URL 배열 추출 ----------------
+    function collectMediaUrlsFromPayload(payload) {
+      const urls = [];
+      const pushIfValid = (u) => {
+        if (isValidCandidateUrl(u) && !urls.includes(u.trim())) {
+          urls.push(u.trim());
+        }
+      };
+
+      if (!payload || typeof payload !== "object") return urls;
+
+      // Worker / 단일 객체 응답
+      pushIfValid(payload.proxyUrl);
+      pushIfValid(payload.video_url);
+      pushIfValid(payload.download_url);
+      pushIfValid(payload.url);
+
+      // 배열 기반 응답 (btch, nayan/ndown 등)
+      const list = Array.isArray(payload)
+        ? payload
+        : (Array.isArray(payload.result) ? payload.result : (Array.isArray(payload.data) ? payload.data : []));
+
+      for (const item of list) {
+        if (typeof item === "string") {
+          pushIfValid(item);
+        } else if (item && typeof item === "object") {
+          pushIfValid(item.video_url);
+          pushIfValid(item.download_url);
+          pushIfValid(item.url);
+        }
+      }
+
+      // nayan/instagram 등 중첩 객체 응답 ({ data: { video: [...] } })
+      if (payload.data && !Array.isArray(payload.data) && typeof payload.data === "object") {
+        const videoList = payload.data.video || payload.data.videos || payload.data.media || [];
+        if (Array.isArray(videoList)) {
+          for (const v of videoList) {
+            if (typeof v === "string") pushIfValid(v);
+            else if (v && typeof v === "object") pushIfValid(v.url || v.video_url);
+          }
+        }
+        pushIfValid(payload.data.url);
+        pushIfValid(payload.data.video_url);
+      }
+
+      return urls;
+    }
+
+    // ---------------- parth-dl 방식 Embed contextJSON 이중 디코딩 파서 ----------------
+    function extractVideoUrlFromEmbedHtml(html) {
+      if (!html || typeof html !== "string") return [];
+      const found = [];
+
+      // 1) contextJSON 이중 JSON 디코딩
+      const marker = '"contextJSON":';
+      const idx = html.indexOf(marker);
+      if (idx !== -1) {
+        try {
+          const rest = html.slice(idx + marker.length);
+          const strMatch = rest.match(/^"((?:\\.|[^"\\])*)"/);
+          if (strMatch) {
+            const innerStr = JSON.parse(`"${strMatch[1]}"`);
+            const ctx = JSON.parse(innerStr);
+            const media = ctx && ctx.gql_data && ctx.gql_data.shortcode_media;
+            if (media && media.video_url && isValidCandidateUrl(media.video_url)) {
+              found.push(media.video_url);
+            }
+          }
+        } catch (_) {}
+      }
+
+      // 2) 정규식 보조 추출
+      const regexList = [
         /"video_url"\s*:\s*"(https?:\\\/\\\/[^"]+)"/i,
         /"video_url"\s*:\s*"(https?:\/\/[^"]+)"/i,
-        /property=["']og:video(?::secure_url)?["'][^>]+content=["'](https?:\/\/[^"']+)["']/i,
-        /content=["'](https?:\/\/[^"']+)["'][^>]+property=["']og:video(?::secure_url)?["']/i,
-        /<video[^>]+src=["'](https?:\/\/[^"']+)["']/i,
-        /"contentUrl"\s*:\s*"(https?:[^"]+\.mp4[^"]*)"/i
+        /property=["']og:video(?::secure_url)?["'][^>]+content=["'](https?:\/\/[^"']+)["']/i
       ];
-
-      for (const regex of patterns) {
-        const m = html.match(regex);
+      for (const re of regexList) {
+        const m = html.match(re);
         if (m && m[1]) {
           const decoded = m[1]
             .replace(/\\u0026/gi, "&")
@@ -292,117 +386,134 @@
             .replace(/\\\//g, "/")
             .replace(/&amp;/g, "&")
             .trim();
-          if (/^https?:\/\//i.test(decoded)) {
-            return decoded;
+          if (isValidCandidateUrl(decoded) && !found.includes(decoded)) {
+            found.push(decoded);
           }
+        }
+      }
+      return found;
+    }
+
+    // ---------------- MP4 실제 바이너리 매직 바이트(ftyp) 검증 ----------------
+    async function verifyAndWrapMp4Blob(response) {
+      const contentType = (response.headers.get("Content-Type") || "").toLowerCase();
+      if (contentType.includes("text/html") || contentType.includes("application/json")) {
+        return null;
+      }
+
+      const buffer = await response.arrayBuffer();
+      if (!buffer || buffer.byteLength < 10000) return null;
+
+      // ISO Base Media (MP4) 헤더 시그니처 "ftyp" 확인 (선두 64바이트 내)
+      const head = new Uint8Array(buffer, 0, Math.min(64, buffer.byteLength));
+      let hasFtyp = false;
+      for (let i = 0; i <= head.length - 4; i++) {
+        if (head[i] === 0x66 && head[i + 1] === 0x74 && head[i + 2] === 0x79 && head[i + 3] === 0x70) {
+          hasFtyp = true;
+          break;
+        }
+      }
+      if (!hasFtyp && !contentType.includes("video/")) {
+        return null;
+      }
+      return new Blob([buffer], { type: "video/mp4" });
+    }
+
+    // ---------------- 후보 URL에서 진짜 MP4 Blob 확보 ----------------
+    async function fetchVerifiedMp4Blob(candidateUrl) {
+      const attemptUrls = [candidateUrl];
+      for (const prefix of MEDIA_PROXY_PREFIXES) {
+        attemptUrls.push(`${prefix}${encodeURIComponent(candidateUrl)}`);
+      }
+
+      for (const targetUrl of attemptUrls) {
+        try {
+          const res = await fetchWithTimeout(targetUrl, { method: "GET" }, MEDIA_TIMEOUT_MS);
+          if (!res.ok) continue;
+          const blob = await verifyAndWrapMp4Blob(res);
+          if (blob) return blob;
+        } catch (_) {
+          // CORS 차단 또는 타임아웃 시 다음 경로 시도
         }
       }
       return null;
     }
 
-    // ---------------- 단일 엔드포인트 호출 ----------------
-    async function queryEndpoint(endpoint, cleanUrl) {
+    // ---------------- 단일 엔드포인트에서 후보 미디어 URL 목록 조회 ----------------
+    async function queryEndpointUrls(endpoint, cleanUrl) {
       if (endpoint.type === "worker") {
         const base = endpoint.url.replace(/\/$/, "");
         const res = await fetchWithTimeout(`${base}/?url=${encodeURIComponent(cleanUrl)}`, {
           method: "GET",
-          headers: { "Accept": "application/json" }
+          headers: { Accept: "application/json" }
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        const mediaUrl = data.proxyUrl || data.url;
-        if (!mediaUrl) throw new Error("No video URL");
-        return { mediaUrl, fallbackUrl: data.url || mediaUrl, preferDirectBlob: true };
+        return collectMediaUrlsFromPayload(data);
       }
 
-      if (endpoint.type === "cobalt") {
-        const res = await fetchWithTimeout(endpoint.url, {
-          method: "POST",
-          headers: {
-            "Accept": "application/json",
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            url: cleanUrl,
-            videoQuality: "max",
-            downloadMode: "auto"
-          })
+      if (endpoint.type === "btch") {
+        const res = await fetchWithTimeout(`${endpoint.url}${encodeURIComponent(cleanUrl)}`, {
+          method: "GET",
+          headers: { Accept: "application/json" }
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-
-        if ((data.status === "tunnel" || data.status === "redirect") && data.url) {
-          return { mediaUrl: data.url, fallbackUrl: data.url, preferDirectBlob: true };
-        }
-        if (data.status === "picker" && Array.isArray(data.picker)) {
-          const videoItem = data.picker.find((item) => item && item.type === "video" && item.url) || data.picker.find((item) => item && item.url);
-          if (videoItem && videoItem.url) {
-            return { mediaUrl: videoItem.url, fallbackUrl: videoItem.url, preferDirectBlob: true };
-          }
-        }
-        throw new Error(data.error?.code || "Cobalt empty response");
+        return collectMediaUrlsFromPayload(data);
       }
 
-      if (endpoint.type === "cors-embed") {
-        const embedTargets = [
-          `${cleanUrl}embed/captioned/`,
-          `${cleanUrl}embed/`
-        ];
-        for (const pageUrl of embedTargets) {
-          const proxyUrl = `${endpoint.url}${encodeURIComponent(pageUrl)}`;
-          const res = await fetchWithTimeout(proxyUrl, { method: "GET" });
-          if (!res.ok) continue;
-          const html = await res.text();
-          const videoUrl = extractVideoUrlFromHtml(html);
-          if (videoUrl) {
-            return { mediaUrl: videoUrl, fallbackUrl: videoUrl, preferDirectBlob: false };
-          }
-        }
-        throw new Error("Embed video URL not found");
+      if (endpoint.type === "proxied-json") {
+        const upstream = `${endpoint.url}${encodeURIComponent(cleanUrl)}`;
+        const res = await fetchWithTimeout(`${endpoint.proxy}${encodeURIComponent(upstream)}`, {
+          method: "GET"
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        const data = JSON.parse(text);
+        return collectMediaUrlsFromPayload(data);
       }
 
-      throw new Error("Unsupported endpoint type");
+      if (endpoint.type === "embed-context") {
+        const shortcode = extractShortcode(cleanUrl);
+        if (!shortcode) return [];
+        const embedUrl = `https://www.instagram.com/p/${shortcode}/embed/captioned/`;
+        const res = await fetchWithTimeout(`${endpoint.proxy}${encodeURIComponent(embedUrl)}`, {
+          method: "GET"
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const html = await res.text();
+        return extractVideoUrlFromEmbedHtml(html);
+      }
+
+      return [];
     }
 
-    // ---------------- 멀티 폴백 URL 추출 ----------------
-    async function resolveVideoMedia(cleanUrl) {
+    // ---------------- 통합 멀티 폴백 (URL 추출 + 실제 MP4 바이트 검증까지 원스톱) ----------------
+    async function resolveVerifiedVideo(cleanUrl) {
+      let fallbackDirectUrl = null;
+
       for (const endpoint of API_ENDPOINTS) {
         try {
-          const result = await queryEndpoint(endpoint, cleanUrl);
-          if (result && result.mediaUrl) {
-            return result;
+          const urls = await queryEndpointUrls(endpoint, cleanUrl);
+          if (!urls || urls.length === 0) continue;
+
+          if (!fallbackDirectUrl) fallbackDirectUrl = urls[0];
+
+          for (const mediaUrl of urls) {
+            const blob = await fetchVerifiedMp4Blob(mediaUrl);
+            if (blob) {
+              return { blob, directUrl: mediaUrl };
+            }
           }
         } catch (_) {
           // 1순위 실패 시 다음 엔드포인트로 자동 재시도
         }
       }
-      throw new Error("영상을 추출할 수 없습니다 (비공개 게시물이거나 일시적 제한)");
-    }
 
-    // ---------------- MP4 Blob 확보 (직접 → 프록시 폴백) ----------------
-    async function fetchVideoBlob(mediaInfo) {
-      const candidates = [mediaInfo.mediaUrl];
-      const rawUrl = mediaInfo.fallbackUrl || mediaInfo.mediaUrl;
-      for (const prefix of MEDIA_PROXY_PREFIXES) {
-        candidates.push(`${prefix}${encodeURIComponent(rawUrl)}`);
+      if (fallbackDirectUrl) {
+        return { blob: null, directUrl: fallbackDirectUrl };
       }
-
-      for (const candidateUrl of candidates) {
-        try {
-          const res = await fetchWithTimeout(candidateUrl, { method: "GET" }, MEDIA_TIMEOUT_MS);
-          if (!res.ok) continue;
-          const contentType = (res.headers.get("Content-Type") || "").toLowerCase();
-          if (contentType.includes("text/html") || contentType.includes("application/json")) continue;
-
-          const blob = await res.blob();
-          if (blob && blob.size > 10000) {
-            return blob.type === "video/mp4" ? blob : new Blob([blob], { type: "video/mp4" });
-          }
-        } catch (_) {
-          // 다음 후보 URL 시도
-        }
-      }
-      return null;
+      throw new Error("영상을 추출할 수 없습니다 (비공개·삭제 게시물 또는 일시적 오류)");
     }
 
     // ---------------- 일반 브라우저 파일 저장 트리거 ----------------
@@ -445,7 +556,7 @@
             return "완료 (사진첩에 비디오 저장)";
           }
         } catch (_) {
-          // 공유 시트 미지원 · 사용자 취소 · 제스처 만료 시 일반 다운로드 자동 폴백
+          // 공유 시트 미지원 · 취소 · 제스처 만료 시 일반 다운로드 자동 폴백
         }
         triggerBlobDownload(blob, filename);
         return "완료 (파일 다운로드)";
@@ -472,12 +583,9 @@
       setStatus("최고 화질 MP4 추출 중...", "loading");
 
       try {
-        const mediaInfo = await resolveVideoMedia(cleanUrl);
-        setStatus("MP4 파일 준비 중...", "loading");
-
+        const result = await resolveVerifiedVideo(cleanUrl);
         const filename = buildFilename();
-        const blob = await fetchVideoBlob(mediaInfo);
-        const doneMsg = await saveVideoForOS(blob, mediaInfo.fallbackUrl || mediaInfo.mediaUrl, filename);
+        const doneMsg = await saveVideoForOS(result.blob, result.directUrl, filename);
 
         lastCompletedUrl = cleanUrl;
         setStatus(doneMsg, "success");
@@ -493,13 +601,11 @@
       if (isProcessing) return;
 
       const currentInputClean = sanitizeInstagramUrl(urlInput ? urlInput.value : "");
-      // 입력창에 아직 실행하지 않은 유효한 URL이 직접 입력돼 있으면 바로 실행
       if (currentInputClean && currentInputClean !== lastCompletedUrl) {
         await runDownloadPipeline(currentInputClean);
         return;
       }
 
-      // 클립보드에서 인스타그램 URL 읽기 시도
       let clipText = "";
       let clipboardDenied = false;
 
@@ -519,13 +625,11 @@
         return;
       }
 
-      // 클립보드에 새 URL이 없지만 입력창에 기존 유효 URL이 있으면 재다운로드 허용
       if (currentInputClean) {
         await runDownloadPipeline(currentInputClean);
         return;
       }
 
-      // 클립보드 권한 거부 또는 미지원 시 입력창 포커스로 자연스럽게 붙여넣기 유도
       if (clipboardDenied) {
         if (urlInput) {
           urlInput.focus();
@@ -555,14 +659,12 @@
       }
       btnLabel.textContent = defaultBtnText;
 
-      // PC 접속 시 입력창 자동 포커스
       if (CURRENT_OS === "pc") {
         setTimeout(() => {
           try { urlInput.focus(); } catch (_) {}
         }, 40);
       }
 
-      // 단일 실행 버튼 클릭
       actionBtn.addEventListener("click", () => {
         if (CURRENT_OS === "pc") {
           runDownloadPipeline(urlInput.value);
@@ -571,7 +673,6 @@
         }
       });
 
-      // Enter 키 즉시 실행 (전 OS 지원)
       urlInput.addEventListener("keydown", (e) => {
         if (e.key === "Enter") {
           e.preventDefault();
@@ -579,7 +680,6 @@
         }
       });
 
-      // 붙여넣기(Ctrl+V 및 모바일 직접 붙여넣기) 즉시 자동 실행
       urlInput.addEventListener("paste", (e) => {
         const pasted = (e.clipboardData && e.clipboardData.getData("text")) || "";
         const clean = sanitizeInstagramUrl(pasted);
@@ -590,7 +690,6 @@
         }
       });
 
-      // PC 화면 어디서든 Ctrl+V 시 즉시 다운로드 (입력창 포커스 잃었을 때도 동작)
       if (CURRENT_OS === "pc") {
         document.addEventListener("paste", (e) => {
           if (e.target === urlInput || isProcessing) return;
