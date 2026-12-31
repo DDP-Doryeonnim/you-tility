@@ -10,8 +10,6 @@
   <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- MQTT.js (3중 WSS 브로커) -->
-  <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <!-- QRCode.js -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <!-- JSZip (다중 파일 폴백 압축 다운로드) -->
@@ -41,7 +39,7 @@
       overscroll-behavior: none;
     }
 
-    /* 다크 네온 오로라 광원 (index.html 동일 톤) */
+    /* 다크 네온 오로라 광원 */
     .aurora-backdrop {
       position: fixed;
       top: -180px;
@@ -105,14 +103,13 @@
     ::-webkit-scrollbar-thumb { background: rgba(71, 85, 105, 0.55); border-radius: 9999px; }
     ::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.8); }
 
-    /* 말풍선 진입 효과 */
     @keyframes msgPop {
       from { opacity: 0; transform: translateY(6px); }
       to   { opacity: 1; transform: translateY(0); }
     }
     .msg-pop { animation: msgPop 0.16s ease-out; }
 
-    /* 모바일 탭 활성 상태 */
+    /* 모바일 탭 */
     .mob-tab {
       color: #94A3B8;
       border-bottom: 2px solid transparent;
@@ -154,7 +151,6 @@
       padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
     }
 
-    /* 체크박스 시안 강조 */
     .chk-neon {
       accent-color: #22D3EE;
       cursor: pointer;
@@ -164,7 +160,7 @@
 <body>
   <div class="aurora-backdrop" aria-hidden="true"></div>
 
-  <!-- ==================== 1. 잠금 화면 (최초 1회 PIN 인증) ==================== -->
+  <!-- ==================== 1. 잠금 화면 ==================== -->
   <div id="lockView" class="hidden fixed inset-0 z-40 items-center justify-center p-4 bg-[#070A12]/90 backdrop-blur-xl">
     <div class="neon-border-box w-full max-w-xs p-6 shadow-2xl text-center">
       <div class="text-2xl font-extrabold tracking-tight mb-5">
@@ -177,16 +173,12 @@
           id="pinInput"
           type="password"
           minlength="4"
-          maxlength="20"
+          maxlength="32"
           autocomplete="off"
           placeholder="PIN"
           oninput="hidePinError()"
           class="w-full px-4 py-3 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 text-center text-lg font-bold tracking-[0.2em] text-white placeholder:tracking-normal placeholder:font-semibold placeholder:text-slate-500 focus:outline-none transition"
         />
-        <div id="authCheckStatus" class="hidden text-[11px] font-bold text-cyan-300/90 items-center justify-center gap-1.5">
-          <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping"></span>
-          <span>PIN 확인 중...</span>
-        </div>
         <div id="pinError" class="hidden text-xs font-bold text-rose-400">PIN이 일치하지 않습니다</div>
         <button id="pinSubmitBtn" type="submit" class="btn-neon w-full py-3 rounded-xl text-sm font-extrabold shadow-lg">
           잠금 해제
@@ -221,8 +213,8 @@
           id="connBadge"
           class="flex items-center gap-1.5 px-2 py-1 rounded-full bg-slate-900/90 border border-slate-700/70 text-[11px] font-bold text-slate-200 shrink-0"
         >
-          <span id="connDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
-          <span id="connLabel" class="whitespace-nowrap">연결 중</span>
+          <span id="connDot" class="w-2 h-2 rounded-full bg-cyan-400 shrink-0"></span>
+          <span id="connLabel" class="whitespace-nowrap">동기화</span>
         </div>
 
         <button
@@ -251,11 +243,11 @@
       </div>
     </header>
 
-    <!-- 전송 진행률 슬림 바 (전송/수신 중일 때만 노출) -->
+    <!-- 업로드/다운로드 진행률 슬림 바 -->
     <div id="transferBar" class="hidden shrink-0 px-3 sm:px-4 py-1.5 bg-slate-950/90 border-b border-cyan-500/30 flex items-center gap-3 text-xs">
-      <span id="transferLabel" class="text-cyan-200 font-bold truncate flex-1">전송 중...</span>
+      <span id="transferLabel" class="text-cyan-200 font-bold truncate flex-1">처리 중...</span>
       <div class="w-28 sm:w-44 h-1.5 rounded-full bg-slate-800 overflow-hidden shrink-0">
-        <div id="transferFill" class="h-full bg-gradient-to-r from-cyan-400 via-indigo-400 to-pink-500 transition-all duration-100" style="width:0%"></div>
+        <div id="transferFill" class="h-full bg-gradient-to-r from-cyan-400 via-indigo-400 to-pink-500 transition-all duration-150" style="width:0%"></div>
       </div>
       <span id="transferPct" class="text-cyan-300 font-mono font-bold w-9 text-right shrink-0">0%</span>
     </div>
@@ -276,12 +268,8 @@
     <!-- ==================== 한 화면 3분할 본문 ==================== -->
     <main class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 lg:gap-2.5 lg:p-2.5 overflow-hidden">
 
-      <!-- [좌측 50% · 전체 높이] 실시간 채팅 & 클립보드 (단일 투입구) -->
-      <section
-        id="panelChat"
-        class="flex flex-col min-h-0 lg:rounded-2xl glass-panel overflow-hidden relative"
-      >
-        <!-- 채팅 상단 바 ([메모] 메뉴) -->
+      <!-- [좌측 50% · 전체 높이] 채팅 -->
+      <section id="panelChat" class="flex flex-col min-h-0 lg:rounded-2xl glass-panel overflow-hidden relative">
         <div class="shrink-0 px-3.5 py-2 border-b border-slate-800/80 flex items-center justify-end gap-2 relative">
           <div class="relative">
             <button
@@ -294,7 +282,6 @@
               <span id="memoCountBadge" class="px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-300 font-mono text-[10px]">0</span>
             </button>
 
-            <!-- 메모 제목 리스트 드롭다운 -->
             <div
               id="memoDropdown"
               class="hidden absolute right-0 mt-1.5 w-64 sm:w-72 max-h-80 overflow-y-auto rounded-xl bg-[#0D1322]/98 border border-slate-700/90 shadow-2xl z-30 backdrop-blur-xl"
@@ -314,10 +301,8 @@
           </div>
         </div>
 
-        <!-- 채팅 메시지 영역 -->
         <div id="chatList" class="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 py-3 space-y-2.5"></div>
 
-        <!-- 하단 단일 투입구 -->
         <div class="shrink-0 px-3 py-2.5 safe-bottom border-t border-slate-800/80 bg-[#0A0F1C]/90 flex items-end gap-2">
           <button
             type="button"
@@ -359,11 +344,20 @@
               <span id="mediaCountBadge" class="text-[11px] font-mono text-slate-400">0</span>
             </div>
 
-            <div class="flex items-center gap-2 shrink-0">
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <label class="flex items-center gap-1.5 text-xs font-bold text-slate-300 cursor-pointer select-none">
                 <input id="mediaSelectAll" type="checkbox" class="chk-neon w-3.5 h-3.5" onchange="toggleSelectAllMedia(this.checked)" />
                 <span>전체 선택</span>
               </label>
+              <button
+                type="button"
+                id="mediaDeleteBtn"
+                onclick="deleteSelectedItems('media')"
+                disabled
+                class="px-2 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900/90 disabled:opacity-35 disabled:cursor-not-allowed border border-rose-500/40 text-xs font-extrabold text-rose-200 transition whitespace-nowrap"
+              >
+                삭제
+              </button>
               <button
                 type="button"
                 id="mediaDownloadBtn"
@@ -390,11 +384,20 @@
               <span id="fileCountBadge" class="text-[11px] font-mono text-slate-400">0</span>
             </div>
 
-            <div class="flex items-center gap-2 shrink-0">
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <label class="flex items-center gap-1.5 text-xs font-bold text-slate-300 cursor-pointer select-none">
                 <input id="fileSelectAll" type="checkbox" class="chk-neon w-3.5 h-3.5" onchange="toggleSelectAllFiles(this.checked)" />
                 <span>전체 선택</span>
               </label>
+              <button
+                type="button"
+                id="fileDeleteBtn"
+                onclick="deleteSelectedItems('file')"
+                disabled
+                class="px-2 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900/90 disabled:opacity-35 disabled:cursor-not-allowed border border-rose-500/40 text-xs font-extrabold text-rose-200 transition whitespace-nowrap"
+              >
+                삭제
+              </button>
               <button
                 type="button"
                 id="fileDownloadBtn"
@@ -416,7 +419,7 @@
                   <th class="py-2 px-2 font-bold whitespace-nowrap w-20">날짜</th>
                   <th class="py-2 px-2 font-bold whitespace-nowrap w-16">종류</th>
                   <th class="py-2 px-2 font-bold whitespace-nowrap w-20 text-right">용량</th>
-                  <th class="py-2 pl-2 pr-3 font-bold whitespace-nowrap w-24 text-right">관리</th>
+                  <th class="py-2 pl-2 pr-3 font-bold whitespace-nowrap w-28 text-right">관리</th>
                 </tr>
               </thead>
               <tbody id="fileTableBody" class="divide-y divide-slate-800/60"></tbody>
@@ -432,7 +435,7 @@
   <div id="globalDropOverlay" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md items-center justify-center p-6 pointer-events-none">
     <div class="w-full max-w-md rounded-3xl border-2 border-dashed border-cyan-400 bg-cyan-950/30 p-10 text-center shadow-[0_0_50px_rgba(34,211,238,0.28)]">
       <div class="text-4xl mb-2">⚡</div>
-      <div class="text-lg font-extrabold text-cyan-200">여기에 놓아 즉시 전송</div>
+      <div class="text-lg font-extrabold text-cyan-200">놓아서 업로드</div>
     </div>
   </div>
 
@@ -443,17 +446,24 @@
   >
     <button
       type="button"
-      onclick="saveContextMsgToMemo()"
-      class="w-full px-3.5 py-2 text-left text-xs font-extrabold text-cyan-200 hover:bg-cyan-500/20 transition flex items-center gap-2"
+      onclick="copyContextMsg()"
+      class="w-full px-3.5 py-2 text-left text-xs font-bold text-slate-200 hover:bg-slate-800 transition"
     >
-      <span>메모로 저장</span>
+      복사
     </button>
     <button
       type="button"
-      onclick="copyContextMsg()"
-      class="w-full px-3.5 py-2 text-left text-xs font-bold text-slate-200 hover:bg-slate-800 transition flex items-center gap-2"
+      onclick="saveContextMsgToMemo()"
+      class="w-full px-3.5 py-2 text-left text-xs font-extrabold text-cyan-200 hover:bg-cyan-500/20 transition"
     >
-      <span>복사</span>
+      메모로 저장
+    </button>
+    <button
+      type="button"
+      onclick="deleteContextMsg()"
+      class="w-full px-3.5 py-2 text-left text-xs font-bold text-rose-300 hover:bg-rose-950/80 transition"
+    >
+      삭제
     </button>
   </div>
 
@@ -546,7 +556,7 @@
           id="newPinInput"
           type="password"
           minlength="4"
-          maxlength="20"
+          maxlength="32"
           autocomplete="new-password"
           placeholder="새 PIN"
           oninput="hidePinChangeError()"
@@ -556,14 +566,14 @@
           id="confirmPinInput"
           type="password"
           minlength="4"
-          maxlength="20"
+          maxlength="32"
           autocomplete="new-password"
           placeholder="새 PIN 확인"
           oninput="hidePinChangeError()"
           class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 text-sm font-bold text-white placeholder:font-medium placeholder:text-slate-500 focus:outline-none transition"
         />
         <div id="pinChangeError" class="hidden text-xs font-bold text-rose-400 text-center"></div>
-        <button type="submit" class="btn-neon w-full py-2.5 rounded-xl text-xs sm:text-sm font-extrabold shadow-lg mt-1">
+        <button id="pinChangeSubmitBtn" type="submit" class="btn-neon w-full py-2.5 rounded-xl text-xs sm:text-sm font-extrabold shadow-lg mt-1">
           변경 저장
         </button>
       </form>
@@ -619,46 +629,25 @@
 
 <script>
 /* ============================================================================
- *  You-tility 슝-싱크 (shoong-sync.html)
- *  - 서버리스 PIN 인증: 3중 MQTT WSS Retained 해시 저장·엄격 검증 + UI PIN 변경
- *  - 보안 설계: 순수 JS SHA-256 단방향 파생 (pinSecret -> pinHash / roomTopic / AES-GCM)
- *  - 통신 엔진: 3중 MQTT WSS(EMQX · HiveMQ · Eclipse) + WebRTC P2P 터보 + AES-GCM
- *  - 기능 통합: 실시간 채팅/클립보드 · 미디어 갤러리 · 파일 목록 · 독립 메모장
+ *  You-tility 슝-싱크 (shoong-sync.html) — Google Drive 중앙 동기화 에디션
+ *  - 중앙 동기화: Google Apps Script 웹 앱 POST (text/plain;charset=utf-8 CORS 안전)
+ *  - 영구 인증: 순수 JS SHA-256 + localStorage 즉시 진입 + AUTH_FAIL 시에만 잠금
+ *  - 로컬 캐시: localStorage(채팅·메모·목록) + IndexedDB(driveId별 Blob 영구 캐시)
  * ============================================================================ */
 
-const AUTH_RETAINED_TOPIC = "youtility/shoong-sync/ddp-doryeonnim/auth-pin-v1";
-const LEGACY_AUTH_KEYS = ["youtility_shoong_sync_auth_v1", "youtility_shoong_sync_auth_v2"];
-const AUTH_STORAGE_KEY = "youtility_shoong_sync_auth_v3";
-const MEMO_STORAGE_KEY = "youtility_shoong_sync_memos_v1";
-const MEMO_DELETED_KEY = "youtility_shoong_sync_memos_del_v1";
-const IDB_NAME = "youtility_shoong_sync_db_v1";
-const IDB_STORE = "files";
-const MAX_CHAT_HISTORY = 400;
+const API_URL = "https://script.google.com/macros/s/AKfycby4SDRiAsxGuhBAhGti2CkMdrewh3tYzPx1DtHqarSkltC2hChXzN2URpwpoHA3THzzjQ/exec";
+
+const LEGACY_AUTH_KEYS = ["youtility_shoong_sync_auth_v1", "youtility_shoong_sync_auth_v2", "youtility_shoong_sync_auth_v3"];
+const AUTH_STORAGE_KEY = "youtility_shoong_sync_gdrive_auth_v1";
+const IDB_NAME = "youtility_shoong_sync_gdrive_db_v1";
+const IDB_STORE = "drive_blobs";
 const GITHUB_FALLBACK_URL = "https://ddp-doryeonnim.github.io/you-tility/shoong-sync.html";
+
 const PIN_MIN_LEN = 4;
-const PIN_MAX_LEN = 20;
-const AUTH_RETAINED_WAIT_MS = 1500;
-
-const WSS_BROKERS = [
-  { name: "EMQX",    url: "wss://broker.emqx.io:8084/mqtt" },
-  { name: "HiveMQ",  url: "wss://broker.hivemq.com:8884/mqtt" },
-  { name: "Eclipse", url: "wss://mqtt.eclipseprojects.io:443/mqtt" }
-];
-
-const RTC_ICE_CONFIG = {
-  iceServers: [
-    { urls: "stun:stun.l.google.com:19302" },
-    { urls: "stun:stun1.l.google.com:19302" },
-    { urls: "stun:stun.cloudflare.com:3478" }
-  ]
-};
-
-const TURBO_CHUNK_SIZE = 32 * 1024;
-const TURBO_BUFFER_HIGH = 512 * 1024;
-const MQTT_CHUNK_SIZE = 20 * 1024;
-const MQTT_WINDOW_SIZE = 8;
-const ACK_RETRY_INTERVAL = 950;
-const ACK_MAX_RETRIES = 10;
+const PIN_MAX_LEN = 32;
+const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+const AUTO_THUMB_MAX_BYTES = 6 * 1024 * 1024;
+const SYNC_INTERVAL_MS = 4000;
 const MAX_TEXT_LENGTH = 100000;
 
 function detectDeviceInfo() {
@@ -674,71 +663,48 @@ const DEVICE_INFO = detectDeviceInfo();
 const MY_DEVICE = DEVICE_INFO.label;
 const IS_MOBILE = DEVICE_INFO.isMobile;
 const IS_TOUCH_DEVICE = IS_MOBILE || (typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches);
-const MY_CLIENT_ID = "ss_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36).slice(-4);
 
 // ---------------- 전역 상태 ----------------
 const state = {
   authenticated: false,
-  sessionEpoch: 0,
-  isChangingPin: false,
-  isSubmittingPin: false,
-  activePinSecret: "",
-  activePinHash: "",
-  localAuthUpdatedAt: 0,
+  pinHash: "",
+  rev: "",
   currentQrAuthUrl: "",
-  roomTopic: "",
-  aesKey: null,
-  preEncodedByePacket: null,
 
-  // MQTT Retained PIN 저장·검증 상태
-  remoteAuth: null,         // { pinHash, updatedAt }
-  pendingRetainedAuth: null,// { pinHash, updatedAt } (미연결 브로커 지연 동기화용)
-  authCheckDone: false,
-  authCheckWaiters: [],
-  authCheckHardTimer: null,
-  authCheckSettleTimer: null,
-  brokerPoolStarted: false,
+  isSubmittingPin: false,
+  isChangingPin: false,
+  isSyncing: false,
+  pendingMutations: 0,
+  syncTimer: null,
+  syncEpoch: 0,
 
-  // 3중 MQTT WSS
-  clients: [],
-  connectedBrokerCount: 0,
-  heartbeatTimer: null,
-  recoveryTimer: null,
+  // 업로드 큐
+  uploadQueue: [],
+  isUploading: false,
 
-  // 온라인 내 기기 & WebRTC P2P 맵: peerId -> PeerEntry
-  peers: new Map(),
+  // 데이터 저장소 (드라이브 중앙 동기화 + 로컬 캐시)
+  messages: [],           // { id, text, device, createdAt }
+  memos: [],              // { id, title, content, updatedAt }
+  files: [],              // { id, driveId, name, mimeType, size, kind, ext, isVideo, createdAt, device }
 
-  // 중복 패킷/시그널 차단
-  seenMsgIds: new Set(),
-  seenSignalIds: new Set(),
-  completedTransferIds: new Set(),
+  // driveId -> { blob, url } 메모리 캐시 (IndexedDB와 연동)
+  blobCache: new Map(),
+  inFlightFetches: new Map(), // driveId -> Promise<Blob|null>
+  thumbQueue: [],
+  activeThumbLoads: 0,
 
-  // 파일 전송 큐 & ACK 제어
-  sendQueue: [],
-  isSendingQueue: false,
-  pendingAcks: new Map(), // key -> { resolve }
-  pendingChatAcks: new Map(), // msgId -> { timer }
-
-  // 수신 파일 버퍼: transferId -> { meta, chunks, receivedBytes, isTurbo }
-  incomingTransfers: new Map(),
-
-  // 데이터 저장소 (채팅, 미디어, 파일, 독립 메모)
-  chatMessages: [],       // { id, kind:'text'|'media'|'file', text, itemId, isMine, device, ts }
-  mediaItems: [],         // { id, name, size, mime, ext, ts, blob, url, isVideo, fromDevice }
-  fileItems: [],          // { id, name, size, mime, ext, ts, blob, url, fromDevice }
+  // 다중 선택 상태
   selectedMediaIds: new Set(),
   selectedFileIds: new Set(),
 
-  memos: [],              // { id, title, content, updatedAt }
-  deletedMemos: {},       // { [memoId]: deletedAt }
+  // UI 상태
   editingMemoId: null,
-
-  // 컨텍스트 메뉴 & 모바일 탭 & 미리보기
+  contextMsgId: "",
   contextMsgText: "",
   contextOpenedAt: 0,
   mobileTab: "chat",
   previewTextContent: "",
-  activePreviewItemId: null,
+  activePreviewKey: null,
   dragCounter: 0
 };
 
@@ -749,7 +715,6 @@ const el = {
   pinInput: document.getElementById("pinInput"),
   pinError: document.getElementById("pinError"),
   pinSubmitBtn: document.getElementById("pinSubmitBtn"),
-  authCheckStatus: document.getElementById("authCheckStatus"),
 
   connDot: document.getElementById("connDot"),
   connLabel: document.getElementById("connLabel"),
@@ -778,11 +743,13 @@ const el = {
   mediaGrid: document.getElementById("mediaGrid"),
   mediaCountBadge: document.getElementById("mediaCountBadge"),
   mediaSelectAll: document.getElementById("mediaSelectAll"),
+  mediaDeleteBtn: document.getElementById("mediaDeleteBtn"),
   mediaDownloadBtn: document.getElementById("mediaDownloadBtn"),
 
   fileTableBody: document.getElementById("fileTableBody"),
   fileCountBadge: document.getElementById("fileCountBadge"),
   fileSelectAll: document.getElementById("fileSelectAll"),
+  fileDeleteBtn: document.getElementById("fileDeleteBtn"),
   fileDownloadBtn: document.getElementById("fileDownloadBtn"),
 
   globalDropOverlay: document.getElementById("globalDropOverlay"),
@@ -800,6 +767,7 @@ const el = {
   newPinInput: document.getElementById("newPinInput"),
   confirmPinInput: document.getElementById("confirmPinInput"),
   pinChangeError: document.getElementById("pinChangeError"),
+  pinChangeSubmitBtn: document.getElementById("pinChangeSubmitBtn"),
 
   previewModal: document.getElementById("previewModal"),
   previewTitle: document.getElementById("previewTitle"),
@@ -811,16 +779,9 @@ const el = {
   toastContainer: document.getElementById("toastContainer")
 };
 
-// ---------------- 순수 JS SHA-256 (file:// · https:// 전 환경 100% 동일 동작) ----------------
+// ---------------- 순수 JS SHA-256 (file:// · https:// 전 환경 동일 동작) ----------------
 function sha256HexSync(str) {
-  return sha256Fallback(new TextEncoder().encode(String(str)));
-}
-
-async function sha256Hex(str) {
-  return sha256HexSync(str);
-}
-
-function sha256Fallback(bytes) {
+  const bytes = new TextEncoder().encode(String(str));
   const K = [
     0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
     0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
@@ -869,7 +830,7 @@ function sha256Fallback(bytes) {
   return H.map(x => x.toString(16).padStart(8, "0")).join("");
 }
 
-// ---------------- 토스트 & 유틸 ----------------
+// ---------------- 공통 유틸 ----------------
 function showToast(message, type = "info") {
   const styles = {
     info:    "bg-slate-900/95 border-cyan-500/60 text-cyan-100",
@@ -892,6 +853,10 @@ function makeId(prefix = "id") {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function isValidHex64(h) {
+  return typeof h === "string" && /^[0-9a-f]{64}$/i.test(h);
+}
+
 function formatBytes(bytes) {
   if (!bytes || bytes <= 0) return "0 B";
   const units = ["B", "KB", "MB", "GB"];
@@ -901,11 +866,11 @@ function formatBytes(bytes) {
 }
 
 function formatTimeHHMM(ts) {
-  return new Date(ts).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
+  return new Date(Number(ts) || Date.now()).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
 }
 
 function formatShortDate(ts) {
-  const d = new Date(ts);
+  const d = new Date(Number(ts) || Date.now());
   const mm = String(d.getMonth() + 1).padStart(2, "0");
   const dd = String(d.getDate()).padStart(2, "0");
   const hh = String(d.getHours()).padStart(2, "0");
@@ -915,12 +880,8 @@ function formatShortDate(ts) {
 
 function getFileExt(name, mime) {
   const idx = String(name || "").lastIndexOf(".");
-  if (idx > 0 && idx < name.length - 1) {
-    return name.slice(idx + 1).toLowerCase().slice(0, 8);
-  }
-  if (mime && mime.includes("/")) {
-    return mime.split("/")[1].split(";")[0].toLowerCase().slice(0, 8);
-  }
+  if (idx > 0 && idx < name.length - 1) return name.slice(idx + 1).toLowerCase().slice(0, 8);
+  if (mime && mime.includes("/")) return mime.split("/")[1].split(";")[0].toLowerCase().slice(0, 8);
   return "file";
 }
 
@@ -932,35 +893,18 @@ const TEXT_EXTS  = new Set(["txt","md","json","py","html","htm","css","js","ts",
 function classifyFileKind(name, mime) {
   const m = String(mime || "").toLowerCase();
   const ext = getFileExt(name, mime);
-  if (m.startsWith("image/") || IMAGE_EXTS.has(ext)) return { category: "media", isVideo: false, ext };
-  if (m.startsWith("video/") || VIDEO_EXTS.has(ext)) return { category: "media", isVideo: true, ext };
-  return { category: "file", isVideo: false, ext };
+  if (m.startsWith("image/") || IMAGE_EXTS.has(ext)) return { kind: "media", isVideo: false, ext };
+  if (m.startsWith("video/") || VIDEO_EXTS.has(ext)) return { kind: "media", isVideo: true, ext };
+  return { kind: "file", isVideo: false, ext };
 }
 
 function getPreviewMode(item) {
-  const m = String(item.mime || "").toLowerCase();
-  const ext = item.ext;
+  const m = String(item.mimeType || "").toLowerCase();
+  const ext = item.ext || getFileExt(item.name, m);
   if (m === "application/pdf" || ext === "pdf") return "pdf";
   if (m.startsWith("audio/") || AUDIO_EXTS.has(ext)) return "audio";
   if (m.startsWith("text/") || m === "application/json" || m === "application/javascript" || TEXT_EXTS.has(ext)) return "text";
   return "none";
-}
-
-function uint8ToBase64(bytes) {
-  let bin = "";
-  const step = 0x4000;
-  for (let i = 0; i < bytes.length; i += step) {
-    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
-  }
-  return btoa(bin);
-}
-
-function base64ToUint8(b64) {
-  const bin = atob(b64);
-  const len = bin.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
 }
 
 function readBlobAsArrayBuffer(blob) {
@@ -971,6 +915,28 @@ function readBlobAsArrayBuffer(blob) {
     r.onerror = reject;
     r.readAsArrayBuffer(blob);
   });
+}
+
+function blobToPureBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = String(reader.result || "");
+      const idx = res.indexOf(",");
+      resolve(idx >= 0 ? res.slice(idx + 1) : res);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+function base64ToBlob(b64Str, mimeType = "application/octet-stream") {
+  const clean = String(b64Str || "").includes(",") ? String(b64Str).split(",").pop() : String(b64Str || "");
+  const bin = atob(clean);
+  const len = bin.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mimeType || "application/octet-stream" });
 }
 
 async function copyTextToClipboard(text) {
@@ -998,19 +964,6 @@ async function copyTextToClipboard(text) {
   }
 }
 
-function hexToUint8(hex) {
-  const clean = String(hex || "").replace(/[^0-9a-fA-F]/g, "");
-  const bytes = new Uint8Array(Math.floor(clean.length / 2));
-  for (let i = 0; i < bytes.length; i++) {
-    bytes[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
-  }
-  return bytes;
-}
-
-function uint8ToBase64Url(bytes) {
-  return uint8ToBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-
 function getCleanBaseUrl() {
   if (window.location.protocol === "file:" || window.location.origin === "null" || !window.location.origin) {
     return GITHUB_FALLBACK_URL;
@@ -1019,11 +972,320 @@ function getCleanBaseUrl() {
 }
 
 function buildAutoAuthUrl() {
-  if (!state.activePinSecret) return getCleanBaseUrl();
-  return `${getCleanBaseUrl()}#auth=${state.activePinSecret}`;
+  if (!state.pinHash) return getCleanBaseUrl();
+  return `${getCleanBaseUrl()}#auth=${state.pinHash}`;
 }
 
-// ---------------- MQTT Retained 기반 서버리스 PIN 저장·검증 ----------------
+function clearAuthHashFromUrl() {
+  try {
+    window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+  } catch (_) {
+    try { window.location.hash = ""; } catch (__) {}
+  }
+}
+
+// ---------------- Google Apps Script API 호출 (CORS Preflight 회피 필수 규칙) ----------------
+async function callApi(payload) {
+  const res = await fetch(API_URL, {
+    method: "POST",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(payload),
+    redirect: "follow"
+  });
+  if (!res.ok) throw new Error(`HTTP_${res.status}`);
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch (_) {
+    throw new Error("INVALID_JSON");
+  }
+}
+
+function setSyncStatus(mode) {
+  if (mode === "ok") {
+    el.connDot.className = "w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34D399] shrink-0";
+    el.connLabel.textContent = "동기화됨";
+  } else if (mode === "syncing") {
+    el.connDot.className = "w-2 h-2 rounded-full bg-cyan-400 animate-pulse shrink-0";
+    el.connLabel.textContent = "동기화 중";
+  } else {
+    el.connDot.className = "w-2 h-2 rounded-full bg-amber-400 shrink-0";
+    el.connLabel.textContent = "오프라인";
+  }
+}
+
+function showTransferBar(label, pct) {
+  el.transferBar.classList.remove("hidden");
+  el.transferLabel.textContent = label;
+  el.transferFill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+  el.transferPct.textContent = `${Math.max(0, Math.min(100, pct))}%`;
+}
+
+function hideTransferBar() {
+  el.transferBar.classList.add("hidden");
+}
+
+// ---------------- 로컬 영구 캐시 (localStorage + IndexedDB) ----------------
+function getCacheKey(pinHash = state.pinHash) {
+  return `youtility_shoong_cache_${String(pinHash || "").slice(0, 16)}`;
+}
+
+function clearLegacyAuthKeys() {
+  for (const k of LEGACY_AUTH_KEYS) {
+    try { localStorage.removeItem(k); } catch (_) {}
+  }
+}
+
+function saveAuthToLocal(pinHash) {
+  clearLegacyAuthKeys();
+  try {
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({
+      v: 1,
+      pinHash: String(pinHash).toLowerCase(),
+      updatedAt: Date.now()
+    }));
+  } catch (_) {}
+}
+
+function loadAuthFromLocal() {
+  clearLegacyAuthKeys();
+  try {
+    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && isValidHex64(parsed.pinHash)) {
+      return parsed.pinHash.toLowerCase();
+    }
+  } catch (_) {}
+  return null;
+}
+
+function removeAuthFromLocal() {
+  clearLegacyAuthKeys();
+  try { localStorage.removeItem(AUTH_STORAGE_KEY); } catch (_) {}
+}
+
+function persistWorkspaceCache(pinHash = state.pinHash) {
+  if (!pinHash) return;
+  const key = getCacheKey(pinHash);
+  let msgs = state.messages.slice(-500);
+  const basePayload = {
+    rev: state.rev,
+    memos: state.memos,
+    files: state.files
+  };
+  while (true) {
+    try {
+      localStorage.setItem(key, JSON.stringify({ ...basePayload, messages: msgs }));
+      return;
+    } catch (_) {
+      if (msgs.length <= 10) return;
+      msgs = msgs.slice(Math.floor(msgs.length / 4));
+    }
+  }
+}
+
+function loadWorkspaceCache(pinHash) {
+  if (!pinHash) return null;
+  try {
+    const raw = localStorage.getItem(getCacheKey(pinHash));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object") return parsed;
+  } catch (_) {}
+  return null;
+}
+
+function removeWorkspaceCache(pinHash) {
+  if (!pinHash) return;
+  try { localStorage.removeItem(getCacheKey(pinHash)); } catch (_) {}
+}
+
+// IndexedDB (driveId별 Blob 영구 캐싱 + iOS Safari ArrayBuffer 폴백)
+let idbPromise = null;
+
+function idbOpen() {
+  if (typeof indexedDB === "undefined") return Promise.resolve(null);
+  if (idbPromise) return idbPromise;
+  idbPromise = new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = (ev) => {
+        const db = ev.target.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          db.createObjectStore(IDB_STORE, { keyPath: "driveId" });
+        }
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onclose = () => { idbPromise = null; };
+        resolve(db);
+      };
+      req.onerror = () => { idbPromise = null; resolve(null); };
+      req.onblocked = () => { idbPromise = null; resolve(null); };
+    } catch (_) {
+      idbPromise = null;
+      resolve(null);
+    }
+  });
+  return idbPromise;
+}
+
+async function idbPutBlob(driveId, blob, mimeType) {
+  if (!driveId || !blob) return false;
+  const db = await idbOpen();
+  if (!db) return false;
+
+  const tryWrite = (rec) => new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      tx.objectStore(IDB_STORE).put(rec);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    } catch (_) {
+      resolve(false);
+    }
+  });
+
+  const mime = mimeType || blob.type || "application/octet-stream";
+  if (await tryWrite({ driveId, mimeType: mime, blob, cachedAt: Date.now() })) return true;
+
+  // iOS Safari Blob 저장 실패 시 ArrayBuffer 폴백
+  try {
+    const buffer = await readBlobAsArrayBuffer(blob);
+    return await tryWrite({ driveId, mimeType: mime, buffer, cachedAt: Date.now() });
+  } catch (_) {
+    return false;
+  }
+}
+
+async function idbGetBlob(driveId) {
+  if (!driveId) return null;
+  const db = await idbOpen();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, "readonly");
+      const req = tx.objectStore(IDB_STORE).get(driveId);
+      req.onsuccess = () => {
+        const rec = req.result;
+        if (!rec) { resolve(null); return; }
+        if (rec.blob) { resolve(rec.blob); return; }
+        if (rec.buffer) {
+          try { resolve(new Blob([rec.buffer], { type: rec.mimeType || "application/octet-stream" })); return; } catch (_) {}
+        }
+        resolve(null);
+      };
+      req.onerror = () => resolve(null);
+    } catch (_) {
+      resolve(null);
+    }
+  });
+}
+
+async function idbDeleteBlob(driveId) {
+  if (!driveId) return;
+  const db = await idbOpen();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      tx.objectStore(IDB_STORE).delete(driveId);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    } catch (_) {
+      resolve(false);
+    }
+  });
+}
+
+async function idbClearAll() {
+  const db = await idbOpen();
+  if (!db) return;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      tx.objectStore(IDB_STORE).clear();
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    } catch (_) {
+      resolve(false);
+    }
+  });
+}
+
+function getCacheKeyForFile(item) {
+  return item.driveId || item.id;
+}
+
+function setMemoryBlob(cacheKey, blob) {
+  if (!cacheKey || !blob) return null;
+  const existing = state.blobCache.get(cacheKey);
+  if (existing) {
+    try { URL.revokeObjectURL(existing.url); } catch (_) {}
+  }
+  const url = URL.createObjectURL(blob);
+  const entry = { blob, url };
+  state.blobCache.set(cacheKey, entry);
+  return entry;
+}
+
+function revokeAllObjectUrls() {
+  for (const [, entry] of state.blobCache) {
+    try { URL.revokeObjectURL(entry.url); } catch (_) {}
+  }
+  state.blobCache.clear();
+}
+
+// ---------------- 정규화 헬퍼 (Apps Script 응답 형태 호환) ----------------
+function normalizeMessage(m) {
+  if (!m || typeof m !== "object") return null;
+  const text = typeof m.text === "string" ? m.text : String(m.content || "");
+  if (!text) return null;
+  return {
+    id: String(m.id || makeId("msg")),
+    text,
+    device: String(m.device || "내 기기"),
+    createdAt: Number(m.createdAt || m.ts || Date.now())
+  };
+}
+
+function normalizeMemo(m) {
+  if (!m || typeof m !== "object" || !m.id) return null;
+  return {
+    id: String(m.id),
+    title: String(m.title || "제목 없음"),
+    content: String(m.content || ""),
+    updatedAt: Number(m.updatedAt || m.createdAt || Date.now())
+  };
+}
+
+function normalizeFile(f) {
+  if (!f || typeof f !== "object") return null;
+  const id = String(f.id || f.driveId || makeId("fil"));
+  const driveId = String(f.driveId || f.id || "");
+  const name = String(f.name || "파일");
+  const mimeType = String(f.mimeType || f.mime || "application/octet-stream");
+  const cls = classifyFileKind(name, mimeType);
+  const kind = f.kind === "media" || f.kind === "file" ? f.kind : cls.kind;
+  return {
+    id,
+    driveId,
+    name,
+    mimeType,
+    size: Number(f.size) || 0,
+    kind,
+    ext: cls.ext,
+    isVideo: cls.isVideo,
+    createdAt: Number(f.createdAt || f.ts || Date.now()),
+    device: String(f.device || "내 기기")
+  };
+}
+
+// ---------------- PIN 인증 · PIN 변경 · 자동 로그인 ----------------
 function hidePinError() {
   el.pinError.classList.add("hidden");
 }
@@ -1031,17 +1293,6 @@ function hidePinError() {
 function showPinError(msg) {
   el.pinError.textContent = msg;
   el.pinError.classList.remove("hidden");
-}
-
-function setAuthCheckStatusVisible(visible) {
-  if (!el.authCheckStatus) return;
-  if (visible) {
-    el.authCheckStatus.classList.remove("hidden");
-    el.authCheckStatus.classList.add("flex");
-  } else {
-    el.authCheckStatus.classList.add("hidden");
-    el.authCheckStatus.classList.remove("flex");
-  }
 }
 
 function showLockScreen(errorMsg = "") {
@@ -1052,7 +1303,6 @@ function showLockScreen(errorMsg = "") {
   el.pinInput.value = "";
   if (errorMsg) showPinError(errorMsg);
   else el.pinError.classList.add("hidden");
-  setAuthCheckStatusVisible(!state.authCheckDone);
   setTimeout(() => el.pinInput.focus(), 40);
 }
 
@@ -1063,471 +1313,11 @@ function showMainApp() {
   el.appView.classList.add("flex");
 }
 
-function isValidHex64(h) {
-  return typeof h === "string" && /^[0-9a-f]{64}$/i.test(h);
-}
-
-function computePinHashFromSecret(pinSecret) {
-  return sha256HexSync(`youtility-shoong-sync-verify-v1::${String(pinSecret || "").toLowerCase()}`);
-}
-
-async function deriveCredentialsFromPinSecret(pinSecret, cachedJwk = null) {
-  const normSecret = String(pinSecret || "").toLowerCase();
-  const pinHash = computePinHashFromSecret(normSecret);
-  const seed = `youtility-shoong-sync-v3-e2ee::${normSecret}`;
-  const topicHash = sha256HexSync("topic::" + seed);
-  const topicId = topicHash.slice(0, 24);
-  const roomTopic = `youtility/shoong-sync/v3/${topicId}`;
-  const keyHex = sha256HexSync("aes::" + seed);
-  const keyBytes = hexToUint8(keyHex);
-  const expectedK = uint8ToBase64Url(keyBytes);
-
-  let aesKey = null;
-  let keyJwk = { kty: "oct", k: expectedK, alg: "A256GCM", ext: true };
-
-  if (window.crypto && window.crypto.subtle) {
-    try {
-      if (cachedJwk && cachedJwk.kty === "oct" && cachedJwk.k === expectedK) {
-        aesKey = await crypto.subtle.importKey(
-          "jwk",
-          cachedJwk,
-          { name: "AES-GCM" },
-          false,
-          ["encrypt", "decrypt"]
-        );
-        keyJwk = cachedJwk;
-      } else {
-        const extractableKey = await crypto.subtle.importKey(
-          "raw",
-          keyBytes,
-          { name: "AES-GCM" },
-          true,
-          ["encrypt", "decrypt"]
-        );
-        keyJwk = await crypto.subtle.exportKey("jwk", extractableKey);
-        aesKey = await crypto.subtle.importKey(
-          "jwk",
-          keyJwk,
-          { name: "AES-GCM" },
-          false,
-          ["encrypt", "decrypt"]
-        );
-      }
-    } catch (_) {
-      aesKey = null;
-    }
-  }
-
-  return { v: 3, pinSecret: normSecret, pinHash, topicId, roomTopic, aesKey, keyJwk };
-}
-
-async function deriveCredentialsFromRawPin(rawPin) {
-  const pinSecret = sha256HexSync(`youtility-shoong-sync-secret-v1::${rawPin}`);
-  return await deriveCredentialsFromPinSecret(pinSecret);
-}
-
-function clearLegacyAuthStorage() {
-  for (const k of LEGACY_AUTH_KEYS) {
-    try { localStorage.removeItem(k); } catch (_) {}
-  }
-}
-
-function saveAuthToLocal(creds, updatedAt = Date.now()) {
-  state.localAuthUpdatedAt = updatedAt;
-  clearLegacyAuthStorage();
-  try {
-    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({
-      v: 3,
-      pinSecret: creds.pinSecret,
-      pinHash: creds.pinHash,
-      topicId: creds.topicId,
-      keyJwk: creds.keyJwk || null,
-      updatedAt
-    }));
-  } catch (_) {}
-}
-
-function loadAuthFromLocal() {
-  clearLegacyAuthStorage();
-  try {
-    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed && parsed.v === 3 && isValidHex64(parsed.pinSecret) && isValidHex64(parsed.pinHash)) {
-      if (computePinHashFromSecret(parsed.pinSecret) === parsed.pinHash.toLowerCase()) {
-        return {
-          ...parsed,
-          pinSecret: parsed.pinSecret.toLowerCase(),
-          pinHash: parsed.pinHash.toLowerCase(),
-          updatedAt: Number(parsed.updatedAt) || 0
-        };
-      }
-    }
-  } catch (_) {}
-  return null;
-}
-
-function removeAuthFromLocal() {
-  clearLegacyAuthStorage();
-  try { localStorage.removeItem(AUTH_STORAGE_KEY); } catch (_) {}
-}
-
-function markAuthCheckDone() {
-  if (state.authCheckDone) return;
-  state.authCheckDone = true;
-  if (state.authCheckHardTimer) { clearTimeout(state.authCheckHardTimer); state.authCheckHardTimer = null; }
-  if (state.authCheckSettleTimer) { clearTimeout(state.authCheckSettleTimer); state.authCheckSettleTimer = null; }
-  setAuthCheckStatusVisible(false);
-  const waiters = state.authCheckWaiters.slice();
-  state.authCheckWaiters = [];
-  waiters.forEach(fn => { try { fn(); } catch (_) {} });
-}
-
-function waitForAuthCheckDone() {
-  if (state.authCheckDone) return Promise.resolve();
-  return new Promise(resolve => state.authCheckWaiters.push(resolve));
-}
-
-function startRetainedAuthCheckWindow() {
-  state.authCheckDone = false;
-  if (state.authCheckHardTimer) clearTimeout(state.authCheckHardTimer);
-  if (state.authCheckSettleTimer) clearTimeout(state.authCheckSettleTimer);
-  state.authCheckHardTimer = setTimeout(() => {
-    markAuthCheckDone();
-  }, AUTH_RETAINED_WAIT_MS);
-}
-
-function publishRetainedPinHash(pinHash, updatedAt = Date.now()) {
-  if (!isValidHex64(pinHash)) return false;
-  const norm = pinHash.toLowerCase();
-  const payloadObj = { pinHash: norm, updatedAt };
-  state.pendingRetainedAuth = payloadObj;
-  if (!state.remoteAuth || updatedAt >= state.remoteAuth.updatedAt) {
-    state.remoteAuth = payloadObj;
-  }
-
-  const encoded = JSON.stringify(payloadObj);
-  let sentAny = false;
-  for (const entry of state.clients) {
-    if (entry.connected && entry.client) {
-      try {
-        entry.client.publish(AUTH_RETAINED_TOPIC, encoded, { qos: 1, retain: true });
-        sentAny = true;
-      } catch (_) {}
-    }
-  }
-  return sentAny;
-}
-
-// ---------------- 영구 저장 엔진 (pinHash별 localStorage 채팅/메모 + IndexedDB 미디어/파일) ----------------
-function getPinStorageSuffix(pinHash = state.activePinHash) {
-  return String(pinHash || "").toLowerCase().slice(0, 16);
-}
-
-function getChatStorageKey(pinHash = state.activePinHash) {
-  return `youtility_shoong_chat_${getPinStorageSuffix(pinHash)}`;
-}
-
-function getMemoStorageKey(pinHash = state.activePinHash) {
-  return `youtility_shoong_memos_${getPinStorageSuffix(pinHash)}`;
-}
-
-function getMemoDeletedStorageKey(pinHash = state.activePinHash) {
-  return `youtility_shoong_memos_del_${getPinStorageSuffix(pinHash)}`;
-}
-
-let idbInstancePromise = null;
-
-function idbOpen() {
-  if (typeof indexedDB === "undefined") return Promise.resolve(null);
-  if (idbInstancePromise) return idbInstancePromise;
-  idbInstancePromise = new Promise((resolve) => {
-    try {
-      const req = indexedDB.open(IDB_NAME, 1);
-      req.onupgradeneeded = (ev) => {
-        const db = ev.target.result;
-        if (!db.objectStoreNames.contains(IDB_STORE)) {
-          const store = db.createObjectStore(IDB_STORE, { keyPath: "id" });
-          store.createIndex("by_pin", "pinHash", { unique: false });
-        }
-      };
-      req.onsuccess = () => {
-        const db = req.result;
-        db.onclose = () => { idbInstancePromise = null; };
-        resolve(db);
-      };
-      req.onerror = () => { idbInstancePromise = null; resolve(null); };
-      req.onblocked = () => { idbInstancePromise = null; resolve(null); };
-    } catch (_) {
-      idbInstancePromise = null;
-      resolve(null);
-    }
-  });
-  return idbInstancePromise;
-}
-
-async function idbPutRecord(record) {
-  const db = await idbOpen();
-  if (!db) return false;
-
-  const tryWrite = (payload) => new Promise((resolve) => {
-    try {
-      const tx = db.transaction(IDB_STORE, "readwrite");
-      tx.objectStore(IDB_STORE).put(payload);
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = () => resolve(false);
-      tx.onabort = () => resolve(false);
-    } catch (_) {
-      resolve(false);
-    }
-  });
-
-  // 1차: Blob 직접 저장
-  if (await tryWrite(record)) return true;
-
-  // 2차(iOS Safari 구버전/모바일 폴백): Blob -> ArrayBuffer 변환 후 재시도
-  if (record.blob) {
-    try {
-      const buffer = await readBlobAsArrayBuffer(record.blob);
-      const { blob, ...rest } = record;
-      return await tryWrite({ ...rest, buffer });
-    } catch (_) {}
-  }
+function isAuthFailResponse(res) {
+  if (!res || typeof res !== "object") return false;
+  if (res.code === "AUTH_FAIL") return true;
+  if (res.ok === false && /auth|pin|unauthorized/i.test(String(res.code || res.error || res.message || ""))) return true;
   return false;
-}
-
-async function idbGetFilesByPin(pinHash) {
-  const db = await idbOpen();
-  if (!db || !pinHash) return [];
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(IDB_STORE, "readonly");
-      const idx = tx.objectStore(IDB_STORE).index("by_pin");
-      const req = idx.getAll(pinHash);
-      req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
-      req.onerror = () => resolve([]);
-    } catch (_) {
-      resolve([]);
-    }
-  });
-}
-
-async function idbDeleteFile(id) {
-  const db = await idbOpen();
-  if (!db || !id) return false;
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(IDB_STORE, "readwrite");
-      tx.objectStore(IDB_STORE).delete(id);
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = () => resolve(false);
-      tx.onabort = () => resolve(false);
-    } catch (_) {
-      resolve(false);
-    }
-  });
-}
-
-async function idbClearByPin(pinHash) {
-  const db = await idbOpen();
-  if (!db || !pinHash) return false;
-  const rows = await idbGetFilesByPin(pinHash);
-  if (rows.length === 0) return true;
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(IDB_STORE, "readwrite");
-      const store = tx.objectStore(IDB_STORE);
-      rows.forEach(r => store.delete(r.id));
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = () => resolve(false);
-      tx.onabort = () => resolve(false);
-    } catch (_) {
-      resolve(false);
-    }
-  });
-}
-
-async function idbMigratePin(oldPinHash, newPinHash) {
-  if (!oldPinHash || !newPinHash || oldPinHash === newPinHash) return;
-  const rows = await idbGetFilesByPin(oldPinHash);
-  for (const r of rows) {
-    await idbPutRecord({ ...r, pinHash: newPinHash });
-  }
-}
-
-function persistChatToLocal(pinHash = state.activePinHash) {
-  if (!pinHash) return;
-  const key = getChatStorageKey(pinHash);
-  let list = state.chatMessages.slice(-MAX_CHAT_HISTORY).map((m) => {
-    if (m.kind === "text") {
-      return { id: m.id, kind: "text", text: m.text, isMine: m.isMine, device: m.device, ts: m.ts };
-    }
-    return {
-      id: m.id,
-      kind: m.kind,
-      itemId: m.itemId,
-      name: m.name,
-      size: m.size,
-      ext: m.ext,
-      isVideo: Boolean(m.isVideo),
-      isMine: m.isMine,
-      device: m.device,
-      ts: m.ts
-    };
-  });
-
-  // localStorage 용량 초과(QuotaExceededError) 시 오래된 메시지부터 단계적 트리밍
-  while (list.length > 0) {
-    try {
-      localStorage.setItem(key, JSON.stringify(list));
-      return;
-    } catch (_) {
-      list = list.slice(Math.max(1, Math.floor(list.length / 4)));
-    }
-  }
-  try { localStorage.setItem(key, "[]"); } catch (_) {}
-}
-
-async function restorePinWorkspace(pinHash) {
-  if (!pinHash) return;
-  const epoch = state.sessionEpoch;
-
-  // 기존 화면 메모리 정리
-  revokeAllObjectUrls();
-  state.chatMessages = [];
-  state.mediaItems = [];
-  state.fileItems = [];
-  state.selectedMediaIds.clear();
-  state.selectedFileIds.clear();
-  el.chatList.innerHTML = "";
-
-  // 1. 메모 복원 (pinHash별)
-  loadMemosFromLocal(pinHash);
-  renderMemoDropdownList();
-
-  // 2. IndexedDB 미디어·파일 복원
-  const savedFiles = await idbGetFilesByPin(pinHash);
-  if (epoch !== state.sessionEpoch || !state.authenticated) return;
-
-  savedFiles.sort((a, b) => (b.ts || 0) - (a.ts || 0));
-  for (const rec of savedFiles) {
-    let blob = rec.blob;
-    if (!blob && rec.buffer) {
-      try { blob = new Blob([rec.buffer], { type: rec.mime || "application/octet-stream" }); } catch (_) {}
-    }
-    if (!blob) continue;
-    let url = "";
-    try { url = URL.createObjectURL(blob); } catch (_) { continue; }
-    const item = {
-      id: rec.id,
-      name: rec.name,
-      size: rec.size,
-      mime: rec.mime || "application/octet-stream",
-      ext: rec.ext || getFileExt(rec.name, rec.mime),
-      ts: rec.ts || Date.now(),
-      blob,
-      url,
-      isVideo: Boolean(rec.isVideo),
-      fromDevice: rec.fromDevice || "나"
-    };
-    if (rec.category === "media") state.mediaItems.push(item);
-    else state.fileItems.push(item);
-  }
-  renderMediaGallery();
-  renderFileTable();
-
-  // 3. 채팅 내역 복원 (localStorage)
-  let savedChat = [];
-  try {
-    const raw = JSON.parse(localStorage.getItem(getChatStorageKey(pinHash)) || "[]");
-    if (Array.isArray(raw)) savedChat = raw;
-  } catch (_) {}
-
-  for (const m of savedChat) {
-    if (!m || !m.kind) continue;
-    if (m.kind === "text" && typeof m.text === "string") {
-      appendChatTextBubble({
-        id: m.id || makeId("txt"),
-        text: m.text,
-        isMine: Boolean(m.isMine),
-        device: m.device || "내 기기",
-        ts: m.ts || Date.now()
-      }, false);
-    } else if (m.kind === "media" || m.kind === "file") {
-      appendChatFileRecord({
-        item: {
-          id: m.itemId,
-          name: m.name || "파일",
-          size: Number(m.size) || 0,
-          ext: m.ext || "file",
-          isVideo: Boolean(m.isVideo),
-          ts: m.ts || Date.now(),
-          fromDevice: m.isMine ? "나" : (m.device || "내 기기")
-        },
-        category: m.kind,
-        isMine: Boolean(m.isMine)
-      }, false, m.id);
-    }
-  }
-  el.chatList.scrollTop = el.chatList.scrollHeight;
-}
-
-function handleIncomingRetainedAuth(rawBytes) {
-  let parsed = null;
-  try {
-    parsed = JSON.parse(new TextDecoder().decode(rawBytes));
-  } catch (_) {
-    return;
-  }
-  if (!parsed || typeof parsed !== "object" || !isValidHex64(parsed.pinHash)) return;
-  const pinHash = parsed.pinHash.toLowerCase();
-  const updatedAt = Number(parsed.updatedAt) || 0;
-
-  // 3중 브로커 중 가장 최신 updatedAt 기준으로 공식 PIN 유지
-  if (!state.remoteAuth || updatedAt >= state.remoteAuth.updatedAt) {
-    state.remoteAuth = { pinHash, updatedAt };
-  }
-
-  // 첫 retained 수신 시 짧은 안정화(250ms) 후 조회 완료 처리
-  if (!state.authCheckDone && !state.authCheckSettleTimer) {
-    state.authCheckSettleTimer = setTimeout(() => {
-      markAuthCheckDone();
-    }, 250);
-  }
-
-  // 이미 로그인된 상태: 브로커에 *더 최신의 다른 pinHash*가 명시적으로 존재할 때만 잠금 화면 전환
-  if (state.authenticated && state.activePinHash && state.remoteAuth.pinHash !== state.activePinHash) {
-    if (state.remoteAuth.updatedAt > state.localAuthUpdatedAt) {
-      forceLockDueToRemotePinChange();
-    }
-  }
-}
-
-function forceLockDueToRemotePinChange() {
-  state.pendingRetainedAuth = null;
-  removeAuthFromLocal();
-  resetAuthenticatedSessionUI();
-  showLockScreen("다른 기기에서 PIN이 변경되었습니다");
-  showToast("PIN이 변경되어 잠금 화면으로 이동했습니다.", "warn");
-}
-
-async function waitForSubscribedBrokerGrace() {
-  // 브로커가 1개도 auth 토픽 구독을 마치지 못했다면 최대 1.5초 추가 대기
-  const deadline = Date.now() + AUTH_RETAINED_WAIT_MS;
-  while (Date.now() < deadline) {
-    if (state.remoteAuth && isValidHex64(state.remoteAuth.pinHash)) return true;
-    const subscribed = state.clients.filter(c => c.connected && c.authSubscribed);
-    if (subscribed.length > 0) {
-      const oldestSubAt = Math.min(...subscribed.map(c => c.authSubscribedAt || Date.now()));
-      const elapsedSinceSub = Date.now() - oldestSubAt;
-      if (elapsedSinceSub >= 350) return true;
-      await new Promise(r => setTimeout(r, Math.min(350 - elapsedSinceSub, 120)));
-      continue;
-    }
-    ensureBrokerPoolAlive();
-    await new Promise(r => setTimeout(r, 120));
-  }
-  return state.clients.some(c => c.connected && c.authSubscribed);
 }
 
 async function handlePinSubmit(e) {
@@ -1535,7 +1325,7 @@ async function handlePinSubmit(e) {
   if (state.isSubmittingPin) return;
   const raw = (el.pinInput.value || "").trim();
   if (raw.length < PIN_MIN_LEN || raw.length > PIN_MAX_LEN) {
-    showPinError(`PIN은 ${PIN_MIN_LEN}~${PIN_MAX_LEN}자로 입력해 주세요`);
+    showPinError(`PIN은 ${PIN_MIN_LEN}자 이상 입력해 주세요`);
     el.pinInput.focus();
     return;
   }
@@ -1545,58 +1335,26 @@ async function handlePinSubmit(e) {
     el.pinSubmitBtn.disabled = true;
     el.pinSubmitBtn.textContent = "확인 중...";
   }
-  el.pinError.classList.add("hidden");
+  hidePinError();
 
   try {
-    // 1. 초기 retained 조회(최대 1.5초) 완료 대기
-    if (!state.authCheckDone) {
-      setAuthCheckStatusVisible(true);
-      await waitForAuthCheckDone();
-    }
+    const pinHash = sha256HexSync(raw);
+    const res = await callApi({ action: "auth", pinHash });
 
-    // 2. retained가 비어있다면 최소 1개 브로커의 auth 토픽 구독 + 350ms 수신 유예 확인
-    if (!state.remoteAuth) {
-      setAuthCheckStatusVisible(true);
-      await waitForSubscribedBrokerGrace();
-      setAuthCheckStatusVisible(false);
-    }
-
-    const creds = await deriveCredentialsFromRawPin(raw);
-
-    if (state.remoteAuth && isValidHex64(state.remoteAuth.pinHash)) {
-      // [규칙 3] 브로커에 공식 retained PIN 존재 → 100% 일치할 때만 입장 허용
-      if (creds.pinHash !== state.remoteAuth.pinHash) {
-        el.pinInput.value = "";
-        showPinError("PIN이 일치하지 않습니다");
-        el.pinInput.focus();
-        return;
-      }
-      const ts = state.remoteAuth.updatedAt || Date.now();
+    if (isAuthFailResponse(res) || res.ok === false) {
       el.pinInput.value = "";
-      saveAuthToLocal(creds, ts);
-      publishRetainedPinHash(creds.pinHash, ts);
-      await enterAuthorizedHub(creds);
+      showPinError("PIN이 일치하지 않습니다");
+      el.pinInput.focus();
       return;
     }
 
-    // 브로커 auth 구독이 0개(오프라인)이면 최초 등록 우회 차단
-    const hasAuthBroker = state.clients.some(c => c.connected && c.authSubscribed);
-    if (!hasAuthBroker) {
-      showPinError("서버 연결 확인 중입니다. 잠시 후 다시 시도해 주세요");
-      ensureBrokerPoolAlive();
-      return;
-    }
-
-    // [규칙 2] 브로커에 retained PIN이 없는 최초 접속 → 공식 PIN으로 등록 후 입장
-    const now = Date.now();
     el.pinInput.value = "";
-    saveAuthToLocal(creds, now);
-    publishRetainedPinHash(creds.pinHash, now);
-    await enterAuthorizedHub(creds);
-    showToast("공식 PIN이 등록되었습니다.", "success");
+    saveAuthToLocal(pinHash);
+    await enterAuthorizedHub(pinHash, res);
+  } catch (_) {
+    showPinError("서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요");
   } finally {
     state.isSubmittingPin = false;
-    setAuthCheckStatusVisible(false);
     if (el.pinSubmitBtn) {
       el.pinSubmitBtn.disabled = false;
       el.pinSubmitBtn.textContent = "잠금 해제";
@@ -1604,72 +1362,153 @@ async function handlePinSubmit(e) {
   }
 }
 
-async function enterAuthorizedHub(creds, shouldRestore = true) {
-  if (!creds || !isValidHex64(creds.pinSecret) || !isValidHex64(creds.pinHash)) {
+async function enterAuthorizedHub(pinHash, initialServerRes = null) {
+  if (!isValidHex64(pinHash)) {
     showLockScreen();
     return;
   }
-  const prevPinHash = state.activePinHash;
+  stopSyncLoop();
+  state.syncEpoch += 1;
   state.authenticated = true;
+  state.pinHash = pinHash.toLowerCase();
+  state.currentQrAuthUrl = buildAutoAuthUrl();
+
   showMainApp();
   applyResponsiveLayout();
 
-  // 1. 방 전환 전 activePinHash 설정 및 로컬 데이터(채팅·메모·IndexedDB) 먼저 복원
-  const prevTopic = state.roomTopic;
-  resetRoomSession(prevTopic);
-  const epoch = state.sessionEpoch;
-
-  state.activePinSecret = creds.pinSecret;
-  state.activePinHash = creds.pinHash;
-  state.roomTopic = creds.roomTopic;
-  state.aesKey = creds.aesKey;
-  state.currentQrAuthUrl = buildAutoAuthUrl();
-
-  if (shouldRestore || prevPinHash !== creds.pinHash) {
-    await restorePinWorkspace(creds.pinHash);
+  // 1. 로컬 캐시 즉시 복원 (잠금 화면 없이 0초 표시)
+  const cached = loadWorkspaceCache(state.pinHash);
+  if (cached) {
+    state.rev = cached.rev || "";
+    state.messages = (Array.isArray(cached.messages) ? cached.messages : []).map(normalizeMessage).filter(Boolean);
+    state.memos = (Array.isArray(cached.memos) ? cached.memos : []).map(normalizeMemo).filter(Boolean);
+    state.files = (Array.isArray(cached.files) ? cached.files : []).map(normalizeFile).filter(Boolean);
+    renderAllPanels(true);
+    hydrateCachedMediaBlobs();
   }
-  if (epoch !== state.sessionEpoch || !state.authenticated) return;
 
-  state.preEncodedByePacket = await encodePacket({
-    type: "BYE",
-    from: MY_CLIENT_ID,
-    device: MY_DEVICE,
-    msgId: makeId("bye"),
-    ts: Date.now()
-  });
+  // 2. auth 응답에 초기 데이터가 포함되어 있으면 즉시 반영
+  if (initialServerRes && typeof initialServerRes === "object") {
+    applySyncPayload(initialServerRes, true);
+  }
 
-  if (epoch !== state.sessionEpoch || !state.authenticated) return;
-  initBrokerPool();
-  syncBrokerRoomSubscriptions(epoch);
-  startHeartbeatLoop(epoch);
+  // 3. 백그라운드 중앙 드라이브 동기화 시작 (즉시 1회 + 4초 폴링)
+  startSyncLoop();
+  syncNow(true);
 }
 
-async function applyCredentialsAndSwitchRoom(creds) {
-  const prevTopic = state.roomTopic;
-  resetRoomSession(prevTopic);
-  const epoch = state.sessionEpoch;
-
-  state.activePinSecret = creds.pinSecret;
-  state.activePinHash = creds.pinHash;
-  state.roomTopic = creds.roomTopic;
-  state.aesKey = creds.aesKey;
-  state.currentQrAuthUrl = buildAutoAuthUrl();
-
-  state.preEncodedByePacket = await encodePacket({
-    type: "BYE",
-    from: MY_CLIENT_ID,
-    device: MY_DEVICE,
-    msgId: makeId("bye"),
-    ts: Date.now()
-  });
-
-  if (epoch !== state.sessionEpoch || !state.authenticated) return;
-  initBrokerPool();
-  syncBrokerRoomSubscriptions(epoch);
-  startHeartbeatLoop(epoch);
+// ---------------- 중앙 동기화 (4초 폴링 + 탭 복귀 즉시 동기화) ----------------
+function startSyncLoop() {
+  stopSyncLoop();
+  state.syncTimer = setInterval(() => {
+    if (!state.authenticated || document.hidden) return;
+    syncNow(false);
+  }, SYNC_INTERVAL_MS);
 }
 
-// ---------------- PIN 변경 팝업 & 3중 브로커 Retained 덮어쓰기 ----------------
+function stopSyncLoop() {
+  if (state.syncTimer) {
+    clearInterval(state.syncTimer);
+    state.syncTimer = null;
+  }
+}
+
+async function syncNow(forceFull = false) {
+  if (!state.authenticated || !state.pinHash || state.isSyncing) return;
+  if (!forceFull && state.pendingMutations > 0) return;
+  const epoch = state.syncEpoch;
+  state.isSyncing = true;
+  setSyncStatus("syncing");
+
+  try {
+    const res = await callApi({
+      action: "sync",
+      pinHash: state.pinHash,
+      rev: forceFull ? "" : state.rev
+    });
+    if (epoch !== state.syncEpoch || !state.authenticated) return;
+
+    // 다른 기기에서 PIN 변경으로 AUTH_FAIL일 때만 잠금 화면 전환
+    if (res && res.code === "AUTH_FAIL") {
+      handleRemoteAuthInvalidated();
+      return;
+    }
+
+    if (res && res.ok === false) {
+      setSyncStatus("offline");
+      return;
+    }
+
+    setSyncStatus("ok");
+    if (res && res.unchanged === true) return;
+    if (!forceFull && state.pendingMutations > 0) return;
+    applySyncPayload(res, false);
+  } catch (_) {
+    // 네트워크 일시 오류로는 절대 로그아웃 금지
+    if (epoch === state.syncEpoch && state.authenticated) {
+      setSyncStatus("offline");
+    }
+  } finally {
+    state.isSyncing = false;
+  }
+}
+
+function applySyncPayload(res, forceScrollBottom = false) {
+  const data = (res && res.data && typeof res.data === "object") ? res.data : res;
+  if (!data || typeof data !== "object") return;
+
+  let changed = false;
+  if (data.rev !== undefined && data.rev !== null) {
+    state.rev = String(data.rev);
+  }
+
+  if (Array.isArray(data.messages)) {
+    state.messages = data.messages.map(normalizeMessage).filter(Boolean);
+    changed = true;
+  }
+  if (Array.isArray(data.memos)) {
+    state.memos = data.memos.map(normalizeMemo).filter(Boolean)
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    changed = true;
+  }
+  if (Array.isArray(data.files)) {
+    state.files = data.files.map(normalizeFile).filter(Boolean)
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    changed = true;
+  }
+
+  if (changed) {
+    persistWorkspaceCache();
+    renderAllPanels(forceScrollBottom);
+    hydrateCachedMediaBlobs();
+  }
+}
+
+function removeAllWorkspaceCaches() {
+  try {
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("youtility_shoong_cache_")) keys.push(k);
+    }
+    keys.forEach(k => localStorage.removeItem(k));
+  } catch (_) {}
+}
+
+function handleRemoteAuthInvalidated() {
+  stopSyncLoop();
+  state.syncEpoch += 1;
+  const oldPinHash = state.pinHash;
+  removeAuthFromLocal();
+  removeWorkspaceCache(oldPinHash);
+  removeAllWorkspaceCaches();
+  idbClearAll();
+  resetSessionMemoryUI();
+  showLockScreen("다른 기기에서 PIN이 변경되었습니다");
+  showToast("PIN이 변경되어 잠금 화면으로 이동했습니다.", "warn");
+}
+
+// ---------------- PIN 변경 모달 ----------------
 function hidePinChangeError() {
   el.pinChangeError.classList.add("hidden");
 }
@@ -1703,7 +1542,7 @@ async function handlePinChangeSubmit(e) {
   const confirmPin = (el.confirmPinInput.value || "").trim();
 
   if (nextPin.length < PIN_MIN_LEN || nextPin.length > PIN_MAX_LEN) {
-    showPinChangeError(`새 PIN은 ${PIN_MIN_LEN}~${PIN_MAX_LEN}자로 입력해 주세요`);
+    showPinChangeError(`새 PIN은 ${PIN_MIN_LEN}자 이상 입력해 주세요`);
     el.newPinInput.focus();
     return;
   }
@@ -1713,76 +1552,74 @@ async function handlePinChangeSubmit(e) {
     return;
   }
 
+  const newPinHash = sha256HexSync(nextPin);
+  if (newPinHash === state.pinHash) {
+    showPinChangeError("현재 PIN과 동일합니다");
+    return;
+  }
+
   state.isChangingPin = true;
+  if (el.pinChangeSubmitBtn) {
+    el.pinChangeSubmitBtn.disabled = true;
+    el.pinChangeSubmitBtn.textContent = "변경 중...";
+  }
   try {
-    const nextCreds = await deriveCredentialsFromRawPin(nextPin);
-    if (nextCreds.pinHash === state.activePinHash) {
-      showPinChangeError("현재 사용 중인 PIN과 동일합니다");
+    const res = await callApi({
+      action: "change_pin",
+      pinHash: state.pinHash,
+      newPinHash
+    });
+
+    if (res && res.code === "AUTH_FAIL") {
+      closePinChangeModal();
+      handleRemoteAuthInvalidated();
+      return;
+    }
+    if (!res || res.ok === false) {
+      showPinChangeError("PIN 변경에 실패했습니다");
       return;
     }
 
-    // 1. 기존 방 종료 알림 전송 후 소켓 플러시 대기
-    const oldPinHash = state.activePinHash;
-    publishByeSync();
-    await new Promise(r => setTimeout(r, 40));
-
-    // 2. 새 PIN 해시를 localStorage 및 3중 브로커 auth 토픽에 retain: true 덮어쓰기 발행
-    const now = Math.max(Date.now(), (state.remoteAuth ? state.remoteAuth.updatedAt : 0) + 1000);
-    saveAuthToLocal(nextCreds, now);
-    publishRetainedPinHash(nextCreds.pinHash, now);
-
-    // 3. 기존 PIN에 보관된 채팅·메모·IndexedDB 데이터를 새 PIN 네임스페이스로 안전 이전 후 구 키 정리
-    persistChatToLocal(nextCreds.pinHash);
-    persistMemosToLocal(nextCreds.pinHash);
-    await idbMigratePin(oldPinHash, nextCreds.pinHash);
-    if (oldPinHash && oldPinHash !== nextCreds.pinHash) {
-      try {
-        localStorage.removeItem(getChatStorageKey(oldPinHash));
-        localStorage.removeItem(getMemoStorageKey(oldPinHash));
-        localStorage.removeItem(getMemoDeletedStorageKey(oldPinHash));
-      } catch (_) {}
+    const oldPinHash = state.pinHash;
+    state.pinHash = newPinHash;
+    state.currentQrAuthUrl = buildAutoAuthUrl();
+    saveAuthToLocal(newPinHash);
+    persistWorkspaceCache(newPinHash);
+    if (oldPinHash && oldPinHash !== newPinHash) {
+      removeWorkspaceCache(oldPinHash);
     }
 
     closePinChangeModal();
-
-    // 4. 새 PIN 기반 방 토픽 및 AES-GCM 암호화 키로 즉시 재연결
-    await applyCredentialsAndSwitchRoom(nextCreds);
-
-    // 5. [새 기기 QR] 모달이 열려 있었다면 새 PIN 기준으로 즉시 재렌더
     if (!el.qrModal.classList.contains("hidden")) {
       renderQrModalContent();
     }
-    showToast("PIN이 변경되어 모든 기기에 적용되었습니다.", "success");
+    showToast("PIN이 변경되었습니다.", "success");
+    syncNow(true);
+  } catch (_) {
+    showPinChangeError("네트워크 오류로 변경하지 못했습니다");
   } finally {
     state.isChangingPin = false;
+    if (el.pinChangeSubmitBtn) {
+      el.pinChangeSubmitBtn.disabled = false;
+      el.pinChangeSubmitBtn.textContent = "변경 저장";
+    }
   }
 }
 
-function resetAuthenticatedSessionUI() {
-  publishByeSync();
-  resetRoomSession(state.roomTopic);
+function resetSessionMemoryUI() {
   revokeAllObjectUrls();
-
   state.authenticated = false;
-  state.activePinSecret = "";
-  state.activePinHash = "";
-  state.localAuthUpdatedAt = 0;
+  state.pinHash = "";
+  state.rev = "";
   state.currentQrAuthUrl = "";
-  state.roomTopic = "";
-  state.aesKey = null;
-  state.preEncodedByePacket = null;
-  state.chatMessages = [];
-  state.mediaItems = [];
-  state.fileItems = [];
+  state.messages = [];
+  state.memos = [];
+  state.files = [];
+  state.uploadQueue = [];
+  state.thumbQueue = [];
+  state.inFlightFetches.clear();
   state.selectedMediaIds.clear();
   state.selectedFileIds.clear();
-  state.memos = [];
-  state.deletedMemos = {};
-  state.sendQueue = [];
-  state.incomingTransfers.clear();
-  state.seenMsgIds.clear();
-  state.seenSignalIds.clear();
-  state.completedTransferIds.clear();
 
   el.chatList.innerHTML = "";
   el.chatInput.value = "";
@@ -1798,1143 +1635,26 @@ function resetAuthenticatedSessionUI() {
 }
 
 function logout() {
-  const closingPinHash = state.activePinHash;
-  state.pendingRetainedAuth = null;
-  resetAuthenticatedSessionUI();
+  stopSyncLoop();
+  state.syncEpoch += 1;
+  const oldPinHash = state.pinHash;
   removeAuthFromLocal();
-  try {
-    if (closingPinHash) {
-      localStorage.removeItem(getChatStorageKey(closingPinHash));
-      localStorage.removeItem(getMemoStorageKey(closingPinHash));
-      localStorage.removeItem(getMemoDeletedStorageKey(closingPinHash));
-    }
-    localStorage.removeItem(MEMO_STORAGE_KEY);
-    localStorage.removeItem(MEMO_DELETED_KEY);
-  } catch (_) {}
-  if (closingPinHash) {
-    idbClearByPin(closingPinHash);
-  }
-
+  removeWorkspaceCache(oldPinHash);
+  removeAllWorkspaceCaches();
+  idbClearAll();
+  resetSessionMemoryUI();
   showLockScreen();
   showToast("로그아웃되었습니다.", "info");
 }
 
-// ---------------- AES-GCM 패킷 암복호화 ----------------
-async function encodePacket(obj) {
-  const jsonStr = JSON.stringify(obj);
-  if (state.aesKey && window.crypto && window.crypto.subtle) {
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const plain = new TextEncoder().encode(jsonStr);
-    const cipherBuf = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, state.aesKey, plain);
-    return JSON.stringify({
-      e: 1,
-      iv: uint8ToBase64(iv),
-      d: uint8ToBase64(new Uint8Array(cipherBuf))
-    });
-  }
-  return JSON.stringify({ e: 0, d: jsonStr });
+// ---------------- 채팅 (텍스트 전송 · 미니멀 말풍선 · 컨텍스트 메뉴) ----------------
+function renderAllPanels(forceScrollBottom = false) {
+  renderChatTimeline(forceScrollBottom);
+  renderMemoDropdownList();
+  renderMediaGallery();
+  renderFileTable();
 }
 
-async function decodePacket(rawBytes) {
-  let wrapper;
-  try {
-    wrapper = JSON.parse(new TextDecoder().decode(rawBytes));
-  } catch (_) {
-    return null;
-  }
-  if (!wrapper || typeof wrapper !== "object") return null;
-  try {
-    if (wrapper.e === 1) {
-      if (!state.aesKey) return null;
-      const iv = base64ToUint8(wrapper.iv);
-      const cipher = base64ToUint8(wrapper.d);
-      const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, state.aesKey, cipher);
-      return JSON.parse(new TextDecoder().decode(plainBuf));
-    }
-    if (wrapper.e === 0 && typeof wrapper.d === "string") {
-      return JSON.parse(wrapper.d);
-    }
-  } catch (_) {
-    return null;
-  }
-  return null;
-}
-
-// ---------------- 통합 3중 MQTT WSS 풀 (Auth Retained + 방 토픽 동적 구독) ----------------
-function resetRoomSession(prevRoomTopic = "") {
-  state.sessionEpoch += 1;
-  if (state.heartbeatTimer) { clearInterval(state.heartbeatTimer); state.heartbeatTimer = null; }
-  for (const peer of state.peers.values()) closePeerWebRTC(peer);
-  state.peers.clear();
-  for (const [, p] of state.pendingAcks) {
-    if (p && typeof p.resolve === "function") p.resolve(null);
-  }
-  state.pendingAcks.clear();
-  for (const [, c] of state.pendingChatAcks) {
-    clearTimeout(c.timer);
-  }
-  state.pendingChatAcks.clear();
-  state.sendQueue = [];
-  state.incomingTransfers.clear();
-  state.seenMsgIds.clear();
-  state.seenSignalIds.clear();
-  state.completedTransferIds.clear();
-  hideTransferBar();
-
-  // 기존 방 토픽 구독 해제 (auth 토픽 연결은 유지)
-  for (const entry of state.clients) {
-    const oldTopic = entry.subscribedRoomTopic || prevRoomTopic;
-    if (oldTopic && entry.connected && entry.client) {
-      try { entry.client.unsubscribe(oldTopic); } catch (_) {}
-    }
-    entry.subscribedRoomTopic = "";
-  }
-  updateConnectionStatusUI();
-}
-
-function initBrokerPool() {
-  if (state.brokerPoolStarted && state.clients.length > 0) return;
-  if (typeof mqtt === "undefined") {
-    el.connDot.className = "w-2 h-2 rounded-full bg-rose-500 shrink-0";
-    el.connLabel.textContent = "오프라인";
-    markAuthCheckDone();
-    return;
-  }
-  state.brokerPoolStarted = true;
-
-  WSS_BROKERS.forEach((broker, brokerIdx) => {
-    const entry = {
-      name: broker.name,
-      url: broker.url,
-      client: null,
-      connected: false,
-      authSubscribed: false,
-      authSubscribedAt: 0,
-      subscribedRoomTopic: ""
-    };
-    try {
-      const client = mqtt.connect(broker.url, {
-        clientId: `${MY_CLIENT_ID}_${broker.name}_${Math.random().toString(36).slice(2, 5)}`,
-        clean: true,
-        keepalive: 25,
-        connectTimeout: 6000,
-        reconnectPeriod: 3000
-      });
-      entry.client = client;
-      state.clients.push(entry);
-
-      client.on("connect", () => {
-        entry.connected = true;
-        entry.authSubscribed = false;
-        entry.authSubscribedAt = 0;
-        entry.subscribedRoomTopic = "";
-        updateConnectionStatusUI();
-
-        // 1. 고정 auth 토픽 구독 (retained PIN 즉시 수신)
-        client.subscribe(AUTH_RETAINED_TOPIC, { qos: 1 }, (err) => {
-          if (!err) {
-            entry.authSubscribed = true;
-            entry.authSubscribedAt = Date.now();
-            // 지연 연결된 브로커에 최신 공식 PIN 자동 복구 동기화
-            if (state.pendingRetainedAuth && state.authenticated) {
-              try {
-                client.publish(
-                  AUTH_RETAINED_TOPIC,
-                  JSON.stringify(state.pendingRetainedAuth),
-                  { qos: 1, retain: true }
-                );
-              } catch (_) {}
-            }
-          }
-        });
-
-        // 2. 이미 로그인된 상태라면 현재 방 토픽 구독
-        if (state.authenticated && state.roomTopic) {
-          subscribeEntryToCurrentRoom(entry, state.sessionEpoch);
-        }
-      });
-
-      client.on("message", (topic, payload) => {
-        if (topic === AUTH_RETAINED_TOPIC) {
-          handleIncomingRetainedAuth(payload);
-          return;
-        }
-        if (state.authenticated && topic === state.roomTopic) {
-          handleIncomingMqtt(payload, brokerIdx, state.sessionEpoch);
-        }
-      });
-
-      client.on("offline", () => {
-        entry.connected = false;
-        entry.authSubscribed = false;
-        entry.subscribedRoomTopic = "";
-        updateConnectionStatusUI();
-      });
-      client.on("close", () => {
-        entry.connected = false;
-        entry.authSubscribed = false;
-        entry.subscribedRoomTopic = "";
-        updateConnectionStatusUI();
-      });
-      client.on("error", () => {
-        entry.connected = false;
-        updateConnectionStatusUI();
-      });
-    } catch (_) {
-      entry.connected = false;
-      state.clients.push(entry);
-    }
-  });
-
-  updateConnectionStatusUI();
-}
-
-function subscribeEntryToCurrentRoom(entry, epoch) {
-  if (!entry || !entry.connected || !entry.client) return;
-  const targetTopic = state.roomTopic;
-  if (!targetTopic || epoch !== state.sessionEpoch || !state.authenticated) return;
-
-  if (entry.subscribedRoomTopic && entry.subscribedRoomTopic !== targetTopic) {
-    try { entry.client.unsubscribe(entry.subscribedRoomTopic); } catch (_) {}
-    entry.subscribedRoomTopic = "";
-  }
-  if (entry.subscribedRoomTopic === targetTopic) return;
-
-  entry.client.subscribe(targetTopic, { qos: 0 }, (err) => {
-    if (err || epoch !== state.sessionEpoch || targetTopic !== state.roomTopic || !state.authenticated) return;
-    entry.subscribedRoomTopic = targetTopic;
-    updateConnectionStatusUI();
-    announcePresence();
-  });
-}
-
-function syncBrokerRoomSubscriptions(epoch = state.sessionEpoch) {
-  for (const entry of state.clients) {
-    if (entry.connected && entry.client) {
-      subscribeEntryToCurrentRoom(entry, epoch);
-    }
-  }
-  updateConnectionStatusUI();
-}
-
-function ensureBrokerPoolAlive() {
-  if (!state.brokerPoolStarted || state.clients.length === 0) {
-    state.brokerPoolStarted = false;
-    state.clients = [];
-    initBrokerPool();
-    return;
-  }
-  for (const entry of state.clients) {
-    try {
-      if (entry.client && !entry.connected) entry.client.reconnect();
-    } catch (_) {}
-  }
-}
-
-function startHeartbeatLoop(epoch) {
-  if (state.heartbeatTimer) clearInterval(state.heartbeatTimer);
-  state.heartbeatTimer = setInterval(() => {
-    if (epoch !== state.sessionEpoch || !state.authenticated) return;
-    const now = Date.now();
-    let changed = false;
-    for (const [peerId, peer] of state.peers.entries()) {
-      if (now - peer.lastSeen > 55000) {
-        closePeerWebRTC(peer);
-        state.peers.delete(peerId);
-        changed = true;
-      }
-    }
-    // 2분 이상 갱신 없는 미완료 수신 버퍼 정리 (메모리 누수 방지)
-    for (const [tid, tr] of state.incomingTransfers.entries()) {
-      if (now - (tr.lastUpdated || 0) > 120000) {
-        state.incomingTransfers.delete(tid);
-      }
-    }
-    if (changed) updateConnectionStatusUI();
-    if (state.connectedBrokerCount > 0) {
-      publishSignal({ type: "HEARTBEAT" });
-    }
-  }, 20000);
-}
-
-async function publishSignal(payloadObj, preferredBrokerIdx = -1) {
-  const epoch = state.sessionEpoch;
-  const topic = state.roomTopic;
-  const active = state.clients.filter(c => c.connected && c.client);
-  if (active.length === 0 || !topic) return false;
-
-  const full = {
-    ...payloadObj,
-    from: MY_CLIENT_ID,
-    device: MY_DEVICE,
-    msgId: payloadObj.msgId || makeId("m"),
-    ts: payloadObj.ts || Date.now()
-  };
-  const encoded = await encodePacket(full);
-  if (epoch !== state.sessionEpoch || topic !== state.roomTopic) return false;
-
-  if (preferredBrokerIdx >= 0 && state.clients[preferredBrokerIdx] && state.clients[preferredBrokerIdx].connected) {
-    try {
-      state.clients[preferredBrokerIdx].client.publish(topic, encoded, { qos: 0 });
-      return true;
-    } catch (_) {}
-  }
-
-  let sentAny = false;
-  for (const entry of state.clients) {
-    if (!entry.connected || !entry.client) continue;
-    try {
-      entry.client.publish(topic, encoded, { qos: 0 });
-      sentAny = true;
-    } catch (_) {}
-  }
-  return sentAny;
-}
-
-function publishByeSync() {
-  if (!state.roomTopic || !state.preEncodedByePacket) return;
-  for (const entry of state.clients) {
-    if (entry.connected && entry.client) {
-      try { entry.client.publish(state.roomTopic, state.preEncodedByePacket, { qos: 0 }); } catch (_) {}
-    }
-  }
-}
-
-function announcePresence() {
-  publishSignal({
-    type: "PRESENCE_HELLO",
-    memos: state.memos,
-    deletedMemos: state.deletedMemos
-  });
-}
-
-function updateConnectionStatusUI() {
-  const brokerCount = state.clients.filter(c => c.connected).length;
-  state.connectedBrokerCount = brokerCount;
-
-  if (brokerCount === 0) {
-    el.connDot.className = "w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0";
-    el.connLabel.textContent = "연결 중";
-    return;
-  }
-
-  const peerCount = state.peers.size;
-  let p2pCount = 0;
-  for (const p of state.peers.values()) {
-    if (p.turboReady && p.dc && p.dc.readyState === "open") p2pCount++;
-  }
-
-  if (peerCount === 0) {
-    el.connDot.className = "w-2 h-2 rounded-full bg-cyan-400 shrink-0";
-    el.connLabel.textContent = "내 기기 대기";
-  } else if (p2pCount > 0) {
-    el.connDot.className = "w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34D399] shrink-0";
-    el.connLabel.textContent = `내 기기 ${peerCount}대 · P2P`;
-  } else {
-    el.connDot.className = "w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0";
-    el.connLabel.textContent = `내 기기 ${peerCount}대 · WSS`;
-  }
-}
-
-// ---------------- 다중 피어 WebRTC P2P 터보 엔진 ----------------
-function ensurePeer(peerId, deviceLabel, brokerIdx = -1) {
-  let peer = state.peers.get(peerId);
-  if (!peer) {
-    peer = {
-      id: peerId,
-      device: deviceLabel || "내 기기",
-      lastSeen: Date.now(),
-      brokerIdx: brokerIdx >= 0 ? brokerIdx : -1,
-      pc: null,
-      dc: null,
-      turboReady: false,
-      hasRemoteDesc: false,
-      pendingIce: [],
-      rxQueue: Promise.resolve(),
-      activeTurboTransferId: null
-    };
-    state.peers.set(peerId, peer);
-    updateConnectionStatusUI();
-  } else {
-    peer.lastSeen = Date.now();
-    if (deviceLabel) peer.device = deviceLabel;
-    if (brokerIdx >= 0 && state.clients[brokerIdx] && state.clients[brokerIdx].connected) {
-      peer.brokerIdx = brokerIdx;
-    }
-  }
-  return peer;
-}
-
-function closePeerWebRTC(peer) {
-  if (!peer) return;
-  peer.turboReady = false;
-  peer.hasRemoteDesc = false;
-  peer.pendingIce = [];
-  peer.activeTurboTransferId = null;
-  if (peer.dc) {
-    try { peer.dc.close(); } catch (_) {}
-    peer.dc = null;
-  }
-  if (peer.pc) {
-    try { peer.pc.close(); } catch (_) {}
-    peer.pc = null;
-  }
-}
-
-function maybeInitWebRTC(peer) {
-  if (typeof RTCPeerConnection === "undefined" || !peer) return;
-  if (peer.pc && peer.pc.connectionState !== "failed" && peer.pc.connectionState !== "closed") return;
-
-  // 충돌 방지: 클라이언트 ID가 사전순으로 작은 기기가 Offer 생성
-  const isOfferer = MY_CLIENT_ID < peer.id;
-  if (!isOfferer) return;
-
-  createPeerConnection(peer, true);
-}
-
-function createPeerConnection(peer, isOfferer) {
-  closePeerWebRTC(peer);
-  try {
-    const pc = new RTCPeerConnection(RTC_ICE_CONFIG);
-    peer.pc = pc;
-
-    pc.onicecandidate = (ev) => {
-      if (ev.candidate && state.peers.has(peer.id)) {
-        publishSignal({
-          type: "RTC_CAND",
-          to: peer.id,
-          sigId: makeId("cand"),
-          cand: ev.candidate
-        });
-      }
-    };
-
-    pc.oniceconnectionstatechange = () => {
-      if (!peer.pc) return;
-      const st = peer.pc.iceConnectionState;
-      if (st === "failed" || st === "closed") {
-        closePeerWebRTC(peer);
-        updateConnectionStatusUI();
-      } else if (st === "disconnected") {
-        peer.turboReady = false;
-        updateConnectionStatusUI();
-      }
-    };
-
-    if (isOfferer) {
-      const dc = pc.createDataChannel("shoong_turbo", { ordered: true });
-      bindDataChannel(peer, dc);
-      pc.createOffer()
-        .then(offer => pc.setLocalDescription(offer))
-        .then(() => {
-          publishSignal({
-            type: "RTC_OFFER",
-            to: peer.id,
-            sigId: makeId("offer"),
-            sdp: pc.localDescription
-          });
-        })
-        .catch(() => {});
-    } else {
-      pc.ondatachannel = (ev) => {
-        bindDataChannel(peer, ev.channel);
-      };
-    }
-  } catch (_) {}
-}
-
-function bindDataChannel(peer, dc) {
-  peer.dc = dc;
-  dc.binaryType = "arraybuffer";
-  try { dc.bufferedAmountLowThreshold = 128 * 1024; } catch (_) {}
-
-  dc.onopen = () => {
-    peer.turboReady = true;
-    updateConnectionStatusUI();
-  };
-  dc.onclose = () => {
-    peer.turboReady = false;
-    updateConnectionStatusUI();
-  };
-  dc.onerror = () => {
-    peer.turboReady = false;
-    updateConnectionStatusUI();
-  };
-  dc.onmessage = (ev) => {
-    const data = ev.data;
-    peer.rxQueue = peer.rxQueue.then(() => handleTurboMessage(peer, data)).catch(() => {});
-  };
-}
-
-function flushPeerIce(peer) {
-  if (!peer || !peer.pc || !peer.hasRemoteDesc || peer.pendingIce.length === 0) return;
-  const list = peer.pendingIce.slice();
-  peer.pendingIce = [];
-  list.forEach(c => {
-    try { peer.pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {}); } catch (_) {}
-  });
-}
-
-function addBoundedSet(setObj, value, maxSize = 500) {
-  setObj.add(value);
-  if (setObj.size > maxSize) {
-    const first = setObj.values().next().value;
-    setObj.delete(first);
-  }
-}
-
-async function handleTurboMessage(peer, rawData) {
-  if (typeof rawData === "string") {
-    let msg;
-    try { msg = JSON.parse(rawData); } catch (_) { return; }
-
-    if (msg.cmd === "TURBO_META") {
-      peer.activeTurboTransferId = msg.id;
-      state.incomingTransfers.set(msg.id, {
-        meta: msg,
-        chunks: [],
-        receivedBytes: 0,
-        isTurbo: true,
-        fromDevice: peer.device,
-        lastUpdated: Date.now()
-      });
-      showTransferBar(`수신 중 · ${msg.name}`, 0);
-    } else if (msg.cmd === "TURBO_END") {
-      const tr = state.incomingTransfers.get(msg.id);
-      if (tr) {
-        const expected = Number(tr.meta.size) || 0;
-        if (tr.receivedBytes === expected) {
-          if (!state.completedTransferIds.has(msg.id)) {
-            addBoundedSet(state.completedTransferIds, msg.id, 400);
-            const blob = new Blob(tr.chunks, { type: tr.meta.mime || "application/octet-stream" });
-            registerSyncedFile({
-              name: tr.meta.name,
-              size: tr.meta.size,
-              mime: tr.meta.mime || "application/octet-stream",
-              blob,
-              ts: tr.meta.ts || Date.now(),
-              isMine: false,
-              device: tr.fromDevice
-            });
-          }
-          if (peer.dc && peer.dc.readyState === "open") {
-            try { peer.dc.send(JSON.stringify({ cmd: "TURBO_ACK", id: msg.id })); } catch (_) {}
-          }
-          publishSignal({ type: "FILE_ACK", to: peer.id, id: msg.id, seq: 999999 }, peer.brokerIdx);
-        }
-        state.incomingTransfers.delete(msg.id);
-        peer.activeTurboTransferId = null;
-        hideTransferBar();
-      } else if (state.completedTransferIds.has(msg.id)) {
-        if (peer.dc && peer.dc.readyState === "open") {
-          try { peer.dc.send(JSON.stringify({ cmd: "TURBO_ACK", id: msg.id })); } catch (_) {}
-        }
-      }
-    } else if (msg.cmd === "TURBO_ACK" && msg.id) {
-      resolveAck(`${peer.id}:${msg.id}:999999`, true);
-    }
-    return;
-  }
-
-  // 바이너리 청크 수신
-  const tid = peer.activeTurboTransferId;
-  if (!tid) return;
-  const tr = state.incomingTransfers.get(tid);
-  if (!tr) return;
-
-  let buf = null;
-  if (rawData instanceof ArrayBuffer) buf = rawData;
-  else if (typeof Blob !== "undefined" && rawData instanceof Blob) buf = await readBlobAsArrayBuffer(rawData);
-  if (!buf) return;
-
-  tr.chunks.push(new Uint8Array(buf));
-  tr.receivedBytes += buf.byteLength;
-  tr.lastUpdated = Date.now();
-  const pct = tr.meta.size > 0 ? Math.min(100, Math.round((tr.receivedBytes / tr.meta.size) * 100)) : 100;
-  showTransferBar(`수신 중 · ${tr.meta.name}`, pct);
-}
-
-// ---------------- MQTT 패킷 수신 라우터 ----------------
-async function handleIncomingMqtt(rawBytes, brokerIdx = -1, epoch = state.sessionEpoch) {
-  const msg = await decodePacket(rawBytes);
-  if (epoch !== state.sessionEpoch || !state.authenticated) return;
-  if (!msg || !msg.from || msg.from === MY_CLIENT_ID) return;
-  if (msg.to && msg.to !== MY_CLIENT_ID) return;
-
-  // 중복 패킷 제거
-  if (msg.msgId) {
-    if (state.seenMsgIds.has(msg.msgId)) return;
-    state.seenMsgIds.add(msg.msgId);
-    if (state.seenMsgIds.size > 1200) {
-      const first = state.seenMsgIds.values().next().value;
-      state.seenMsgIds.delete(first);
-    }
-  }
-
-  if (msg.type === "BYE") {
-    const existing = state.peers.get(msg.from);
-    if (existing) {
-      closePeerWebRTC(existing);
-      state.peers.delete(msg.from);
-      updateConnectionStatusUI();
-    }
-    return;
-  }
-
-  const peer = ensurePeer(msg.from, msg.device, brokerIdx);
-
-  switch (msg.type) {
-    case "PRESENCE_HELLO": {
-      if (Array.isArray(msg.memos)) mergeRemoteMemos(msg.memos, msg.deletedMemos || {});
-      publishSignal({
-        type: "PRESENCE_ACK",
-        to: msg.from,
-        memos: state.memos,
-        deletedMemos: state.deletedMemos
-      });
-      maybeInitWebRTC(peer);
-      break;
-    }
-
-    case "PRESENCE_ACK": {
-      if (Array.isArray(msg.memos)) mergeRemoteMemos(msg.memos, msg.deletedMemos || {});
-      maybeInitWebRTC(peer);
-      break;
-    }
-
-    case "HEARTBEAT": {
-      maybeInitWebRTC(peer);
-      break;
-    }
-
-    case "RTC_OFFER": {
-      if (msg.sigId && state.seenSignalIds.has(msg.sigId)) return;
-      if (msg.sigId) addBoundedSet(state.seenSignalIds, msg.sigId, 500);
-      createPeerConnection(peer, false);
-      if (!peer.pc) return;
-      peer.pc.setRemoteDescription(new RTCSessionDescription(msg.sdp))
-        .then(() => {
-          peer.hasRemoteDesc = true;
-          flushPeerIce(peer);
-          return peer.pc.createAnswer();
-        })
-        .then(ans => peer.pc.setLocalDescription(ans))
-        .then(() => {
-          publishSignal({
-            type: "RTC_ANSWER",
-            to: peer.id,
-            sigId: makeId("ans"),
-            sdp: peer.pc.localDescription
-          });
-        })
-        .catch(() => {});
-      break;
-    }
-
-    case "RTC_ANSWER": {
-      if (msg.sigId && state.seenSignalIds.has(msg.sigId)) return;
-      if (msg.sigId) addBoundedSet(state.seenSignalIds, msg.sigId, 500);
-      if (!peer.pc || peer.pc.signalingState !== "have-local-offer") return;
-      peer.pc.setRemoteDescription(new RTCSessionDescription(msg.sdp))
-        .then(() => {
-          peer.hasRemoteDesc = true;
-          flushPeerIce(peer);
-        })
-        .catch(() => {});
-      break;
-    }
-
-    case "RTC_CAND": {
-      if (msg.sigId && state.seenSignalIds.has(msg.sigId)) return;
-      if (msg.sigId) addBoundedSet(state.seenSignalIds, msg.sigId, 500);
-      if (peer.pc && peer.hasRemoteDesc) {
-        peer.pc.addIceCandidate(new RTCIceCandidate(msg.cand)).catch(() => {});
-      } else {
-        peer.pendingIce.push(msg.cand);
-      }
-      break;
-    }
-
-    // 실시간 채팅 & 클립보드 텍스트
-    case "CHAT_TEXT": {
-      if (typeof msg.text === "string" && msg.text.length > 0) {
-        appendChatTextBubble({
-          id: msg.msgId,
-          text: msg.text,
-          isMine: false,
-          device: peer.device,
-          ts: msg.ts || Date.now()
-        });
-        publishSignal({ type: "CHAT_ACK", to: peer.id, ackId: msg.msgId }, peer.brokerIdx);
-      }
-      break;
-    }
-
-    case "CHAT_ACK": {
-      if (msg.ackId) {
-        const pending = state.pendingChatAcks.get(msg.ackId);
-        if (pending) {
-          clearTimeout(pending.timer);
-          state.pendingChatAcks.delete(msg.ackId);
-        }
-      }
-      break;
-    }
-
-    // 독립 메모 동기화
-    case "MEMO_UPSERT": {
-      if (msg.memo && msg.memo.id) {
-        applyRemoteMemoUpsert(msg.memo);
-      }
-      break;
-    }
-
-    case "MEMO_DELETE": {
-      if (msg.memoId) {
-        applyRemoteMemoDelete(msg.memoId, msg.deletedAt || Date.now());
-      }
-      break;
-    }
-
-    // 파일 전송 폴백 (MQTT 8배치 무결성 파이프라인)
-    case "PING_END": {
-      if (msg.id && state.completedTransferIds.has(msg.id)) {
-        publishSignal({ type: "FILE_ACK", to: peer.id, id: msg.id, seq: 999999 }, peer.brokerIdx);
-      }
-      break;
-    }
-
-    case "FILE_META": {
-      if (!state.completedTransferIds.has(msg.id) && !state.incomingTransfers.has(msg.id)) {
-        state.incomingTransfers.set(msg.id, {
-          meta: msg,
-          chunks: new Array(msg.totalChunks),
-          receivedBytes: 0,
-          isTurbo: false,
-          fromDevice: peer.device,
-          lastUpdated: Date.now()
-        });
-        showTransferBar(`수신 중 · ${msg.name}`, 0);
-      }
-      publishSignal({ type: "FILE_ACK", to: peer.id, id: msg.id, seq: -1 }, peer.brokerIdx);
-      break;
-    }
-
-    case "FILE_CHUNK": {
-      const tr = state.incomingTransfers.get(msg.id);
-      if (tr && !tr.isTurbo && msg.seq >= 0 && msg.seq < tr.meta.totalChunks && !tr.chunks[msg.seq]) {
-        const bytes = base64ToUint8(msg.chunk);
-        tr.chunks[msg.seq] = bytes;
-        tr.receivedBytes += bytes.byteLength;
-        tr.lastUpdated = Date.now();
-        const pct = tr.meta.size > 0 ? Math.min(100, Math.round((tr.receivedBytes / tr.meta.size) * 100)) : 100;
-        showTransferBar(`수신 중 · ${tr.meta.name}`, pct);
-      }
-      break;
-    }
-
-    case "WINDOW_CHECK": {
-      const tr = state.incomingTransfers.get(msg.id);
-      if (tr && !tr.isTurbo) {
-        tr.lastUpdated = Date.now();
-        const missing = [];
-        for (let i = msg.startSeq; i <= msg.endSeq; i++) {
-          if (!tr.chunks[i]) missing.push(i);
-        }
-        publishSignal({
-          type: "WINDOW_ACK",
-          to: peer.id,
-          id: msg.id,
-          endSeq: msg.endSeq,
-          missing
-        }, peer.brokerIdx);
-      }
-      break;
-    }
-
-    case "FILE_END": {
-      if (state.completedTransferIds.has(msg.id)) {
-        publishSignal({ type: "FILE_ACK", to: peer.id, id: msg.id, seq: 999999 }, peer.brokerIdx);
-        return;
-      }
-      const tr = state.incomingTransfers.get(msg.id);
-      if (tr && !tr.isTurbo) {
-        for (let i = 0; i < tr.meta.totalChunks; i++) {
-          if (!tr.chunks[i]) return;
-        }
-        addBoundedSet(state.completedTransferIds, msg.id, 400);
-        const blob = new Blob(tr.chunks, { type: tr.meta.mime || "application/octet-stream" });
-        registerSyncedFile({
-          name: tr.meta.name,
-          size: tr.meta.size,
-          mime: tr.meta.mime || "application/octet-stream",
-          blob,
-          ts: tr.meta.ts || Date.now(),
-          isMine: false,
-          device: tr.fromDevice
-        });
-        state.incomingTransfers.delete(msg.id);
-        hideTransferBar();
-        publishSignal({ type: "FILE_ACK", to: peer.id, id: msg.id, seq: 999999 }, peer.brokerIdx);
-      }
-      break;
-    }
-
-    case "FILE_ACK": {
-      resolveAck(`${peer.id}:${msg.id}:${msg.seq}`, true);
-      break;
-    }
-
-    case "WINDOW_ACK": {
-      resolveAck(`${peer.id}:${msg.id}:win:${msg.endSeq}`, msg.missing || []);
-      break;
-    }
-  }
-}
-
-// ---------------- ACK 유틸 & 파일 전송 엔진 (WebRTC P2P 우선 → MQTT 폴백) ----------------
-function resolveAck(key, val) {
-  const entry = state.pendingAcks.get(key);
-  if (entry) {
-    state.pendingAcks.delete(key);
-    entry.resolve(val);
-  }
-}
-
-function sendControlWithAck(peerId, packetObj, expectedKey, maxRetries = ACK_MAX_RETRIES) {
-  return new Promise((resolve) => {
-    let attempts = 0;
-    let timer = null;
-    let settled = false;
-
-    const finish = (val) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      state.pendingAcks.delete(expectedKey);
-      resolve(val);
-    };
-
-    state.pendingAcks.set(expectedKey, { resolve: finish });
-
-    const attempt = () => {
-      if (settled || !state.peers.has(peerId)) { finish(false); return; }
-      if (attempts >= maxRetries) { finish(false); return; }
-      attempts++;
-      const p = state.peers.get(peerId);
-      const preferred = attempts <= 2 && p ? p.brokerIdx : -1;
-      publishSignal({ ...packetObj, to: peerId }, preferred);
-      timer = setTimeout(attempt, ACK_RETRY_INTERVAL);
-    };
-    attempt();
-  });
-}
-
-function checkWindowWithAck(peerId, transferId, startSeq, endSeq) {
-  return new Promise((resolve) => {
-    const key = `${peerId}:${transferId}:win:${endSeq}`;
-    let attempts = 0;
-    let timer = null;
-    let settled = false;
-
-    const finish = (val) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      state.pendingAcks.delete(key);
-      resolve(val);
-    };
-
-    state.pendingAcks.set(key, { resolve: finish });
-
-    const attempt = () => {
-      if (settled || !state.peers.has(peerId)) { finish(null); return; }
-      if (attempts >= ACK_MAX_RETRIES) { finish(null); return; }
-      attempts++;
-      const p = state.peers.get(peerId);
-      const preferred = attempts <= 2 && p ? p.brokerIdx : -1;
-      publishSignal({
-        type: "WINDOW_CHECK",
-        to: peerId,
-        id: transferId,
-        startSeq,
-        endSeq
-      }, preferred);
-      timer = setTimeout(attempt, ACK_RETRY_INTERVAL);
-    };
-    attempt();
-  });
-}
-
-function waitForTurboBufferDrain(dc) {
-  return new Promise((resolve) => {
-    if (!dc || dc.readyState !== "open" || dc.bufferedAmount <= TURBO_BUFFER_HIGH) {
-      resolve();
-      return;
-    }
-    let settled = false;
-    const done = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(t);
-      if (dc) dc.onbufferedamountlow = null;
-      resolve();
-    };
-    const t = setTimeout(done, 50);
-    dc.onbufferedamountlow = done;
-  });
-}
-
-function enqueueFilesToSend(fileList) {
-  const files = Array.from(fileList || []).filter(Boolean);
-  if (!files.length) return;
-  files.forEach(f => state.sendQueue.push(f));
-  if (!state.isSendingQueue) processSendQueue();
-}
-
-async function processSendQueue() {
-  state.isSendingQueue = true;
-  try {
-    while (state.sendQueue.length > 0 && state.authenticated) {
-      const file = state.sendQueue.shift();
-      const ts = Date.now();
-      const mime = file.type || "application/octet-stream";
-
-      // 내 화면(채팅 + 미디어/파일 목록)에 즉시 등록
-      registerSyncedFile({
-        name: file.name,
-        size: file.size,
-        mime,
-        blob: file,
-        ts,
-        isMine: true,
-        device: MY_DEVICE
-      });
-
-      const onlinePeers = Array.from(state.peers.values());
-      for (const peer of onlinePeers) {
-        if (!state.peers.has(peer.id)) continue;
-        await sendFileToPeer(peer, file, ts);
-      }
-    }
-  } finally {
-    state.isSendingQueue = false;
-    hideTransferBar();
-  }
-}
-
-async function sendFileToPeer(peer, file, ts) {
-  const epoch = state.sessionEpoch;
-  const mime = file.type || "application/octet-stream";
-
-  // 경로 A: WebRTC P2P 직통 터보 (32KB Raw Binary)
-  if (peer.turboReady && peer.dc && peer.dc.readyState === "open") {
-    const turboId = makeId("tb");
-    showTransferBar(`P2P 전송 · ${file.name}`, 0);
-    try {
-      peer.dc.send(JSON.stringify({
-        cmd: "TURBO_META",
-        id: turboId,
-        name: file.name,
-        size: file.size,
-        mime,
-        ts
-      }));
-
-      let offset = 0;
-      while (offset < file.size) {
-        if (epoch !== state.sessionEpoch || !peer.turboReady || !peer.dc || peer.dc.readyState !== "open") {
-          throw new Error("TURBO_CLOSED");
-        }
-        if (peer.dc.bufferedAmount > TURBO_BUFFER_HIGH) {
-          await waitForTurboBufferDrain(peer.dc);
-          continue;
-        }
-        const buf = await readBlobAsArrayBuffer(file.slice(offset, offset + TURBO_CHUNK_SIZE));
-        if (epoch !== state.sessionEpoch || !peer.dc || peer.dc.readyState !== "open") throw new Error("TURBO_CLOSED");
-        peer.dc.send(buf);
-        offset += buf.byteLength;
-        const pct = file.size > 0 ? Math.min(100, Math.round((offset / file.size) * 100)) : 100;
-        showTransferBar(`P2P 전송 · ${file.name}`, pct);
-      }
-
-      if (epoch !== state.sessionEpoch || !peer.dc || peer.dc.readyState !== "open") throw new Error("TURBO_CLOSED");
-      peer.dc.send(JSON.stringify({ cmd: "TURBO_END", id: turboId }));
-
-      const ackOk = await sendControlWithAck(
-        peer.id,
-        { type: "PING_END", id: turboId },
-        `${peer.id}:${turboId}:999999`,
-        8
-      );
-      if (ackOk) return true;
-      throw new Error("TURBO_ACK_TIMEOUT");
-    } catch (_) {
-      if (epoch !== state.sessionEpoch) return false;
-      peer.turboReady = false;
-      updateConnectionStatusUI();
-    }
-  }
-
-  // 경로 B: MQTT WSS 청크 폴백 (20KB x 8배치 무결성 검증)
-  if (epoch !== state.sessionEpoch || !state.peers.has(peer.id)) return false;
-  const transferId = makeId("mq");
-  const totalChunks = file.size === 0 ? 0 : Math.ceil(file.size / MQTT_CHUNK_SIZE);
-  showTransferBar(`WSS 전송 · ${file.name}`, 0);
-
-  const metaOk = await sendControlWithAck(
-    peer.id,
-    {
-      type: "FILE_META",
-      id: transferId,
-      name: file.name,
-      size: file.size,
-      mime,
-      totalChunks,
-      ts
-    },
-    `${peer.id}:${transferId}:-1`
-  );
-  if (!metaOk || epoch !== state.sessionEpoch) return false;
-
-  for (let winStart = 0; winStart < totalChunks && epoch === state.sessionEpoch && state.peers.has(peer.id); winStart += MQTT_WINDOW_SIZE) {
-    const winEnd = Math.min(totalChunks - 1, winStart + MQTT_WINDOW_SIZE - 1);
-    const cache = {};
-
-    for (let seq = winStart; seq <= winEnd && epoch === state.sessionEpoch && state.peers.has(peer.id); seq++) {
-      const offset = seq * MQTT_CHUNK_SIZE;
-      const buf = await readBlobAsArrayBuffer(file.slice(offset, offset + MQTT_CHUNK_SIZE));
-      if (epoch !== state.sessionEpoch) return false;
-      const b64 = uint8ToBase64(new Uint8Array(buf));
-      cache[seq] = b64;
-
-      publishSignal({
-        type: "FILE_CHUNK",
-        to: peer.id,
-        id: transferId,
-        seq,
-        chunk: b64
-      }, peer.brokerIdx);
-
-      const pct = Math.min(100, Math.round(((seq + 1) / totalChunks) * 100));
-      showTransferBar(`WSS 전송 · ${file.name}`, pct);
-      await new Promise(r => setTimeout(r, 15));
-    }
-
-    let rounds = 0;
-    while (epoch === state.sessionEpoch && state.peers.has(peer.id)) {
-      const missing = await checkWindowWithAck(peer.id, transferId, winStart, winEnd);
-      if (missing === null || epoch !== state.sessionEpoch) return false;
-      if (missing.length === 0) break;
-      rounds++;
-      if (rounds > 6) return false;
-      for (const mSeq of missing) {
-        if (epoch !== state.sessionEpoch) return false;
-        if (cache[mSeq] !== undefined) {
-          publishSignal({
-            type: "FILE_CHUNK",
-            to: peer.id,
-            id: transferId,
-            seq: mSeq,
-            chunk: cache[mSeq]
-          }, peer.brokerIdx);
-          await new Promise(r => setTimeout(r, 18));
-        }
-      }
-    }
-  }
-
-  if (epoch !== state.sessionEpoch || !state.peers.has(peer.id)) return false;
-  return await sendControlWithAck(
-    peer.id,
-    { type: "FILE_END", id: transferId },
-    `${peer.id}:${transferId}:999999`
-  );
-}
-
-function showTransferBar(label, pct) {
-  el.transferBar.classList.remove("hidden");
-  el.transferLabel.textContent = label;
-  el.transferFill.style.width = `${pct}%`;
-  el.transferPct.textContent = `${pct}%`;
-}
-
-function hideTransferBar() {
-  el.transferBar.classList.add("hidden");
-}
-
-// ---------------- 파일 분기 등록 (채팅 기록 + 미디어/파일 목록 + IndexedDB 영구 저장) ----------------
-function registerSyncedFile({ name, size, mime, blob, ts, isMine, device }) {
-  const { category, isVideo, ext } = classifyFileKind(name, mime);
-  const url = URL.createObjectURL(blob);
-  const item = {
-    id: makeId(category === "media" ? "med" : "fil"),
-    name,
-    size,
-    mime,
-    ext,
-    ts,
-    blob,
-    url,
-    isVideo,
-    fromDevice: isMine ? "나" : (device || "내 기기")
-  };
-
-  if (category === "media") {
-    state.mediaItems.unshift(item);
-    renderMediaGallery();
-  } else {
-    state.fileItems.unshift(item);
-    renderFileTable();
-  }
-
-  // IndexedDB 영구 보관 (pinHash별)
-  if (state.activePinHash) {
-    idbPutRecord({
-      id: item.id,
-      pinHash: state.activePinHash,
-      category,
-      name: item.name,
-      size: item.size,
-      mime: item.mime,
-      ext: item.ext,
-      ts: item.ts,
-      isVideo: item.isVideo,
-      fromDevice: item.fromDevice,
-      blob: item.blob
-    });
-  }
-
-  appendChatFileRecord({ item, category, isMine }, true);
-}
-
-async function deleteSyncedItem(category, itemId) {
-  const list = category === "media" ? state.mediaItems : state.fileItems;
-  const idx = list.findIndex(i => i.id === itemId);
-  if (idx === -1) return;
-  const [removed] = list.splice(idx, 1);
-  try { URL.revokeObjectURL(removed.url); } catch (_) {}
-
-  if (category === "media") {
-    state.selectedMediaIds.delete(itemId);
-    renderMediaGallery();
-  } else {
-    state.selectedFileIds.delete(itemId);
-    renderFileTable();
-  }
-
-  if (state.activePreviewItemId === itemId) {
-    closePreviewModal();
-  }
-  await idbDeleteFile(itemId);
-}
-
-function revokeAllObjectUrls() {
-  state.mediaItems.forEach(i => { try { URL.revokeObjectURL(i.url); } catch (_) {} });
-  state.fileItems.forEach(i => { try { URL.revokeObjectURL(i.url); } catch (_) {} });
-}
-
-// ---------------- 채팅창 (텍스트 전송 · 말풍선 · 컨텍스트 메뉴) ----------------
 function autoResizeChatInput(ta) {
   ta.style.height = "auto";
   ta.style.height = Math.min(128, Math.max(40, ta.scrollHeight)) + "px";
@@ -2954,7 +1674,7 @@ function triggerFilePicker() {
 
 function handleFileInputChange(e) {
   const files = e.target.files;
-  if (files && files.length > 0) enqueueFilesToSend(files);
+  if (files && files.length > 0) enqueueFilesToUpload(files);
   e.target.value = "";
 }
 
@@ -2969,40 +1689,44 @@ async function sendChatText() {
     return;
   }
 
-  const msgId = makeId("txt");
-  const ts = Date.now();
+  const message = {
+    id: makeId("msg"),
+    text: raw,
+    device: MY_DEVICE,
+    createdAt: Date.now()
+  };
+
   el.chatInput.value = "";
   autoResizeChatInput(el.chatInput);
 
-  appendChatTextBubble({
-    id: msgId,
-    text: raw,
-    isMine: true,
-    device: MY_DEVICE,
-    ts
-  });
-
-  if (state.connectedBrokerCount > 0) {
-    const payload = { type: "CHAT_TEXT", text: raw, msgId, ts };
-    await publishSignal(payload);
-
-    if (state.peers.size > 0) {
-      const scheduleRetry = (left) => {
-        return setTimeout(async () => {
-          if (!state.pendingChatAcks.has(msgId)) return;
-          if (left <= 0 || state.peers.size === 0) {
-            state.pendingChatAcks.delete(msgId);
-            return;
-          }
-          await publishSignal(payload);
-          const item = state.pendingChatAcks.get(msgId);
-          if (item) item.timer = scheduleRetry(left - 1);
-        }, 1800);
-      };
-      state.pendingChatAcks.set(msgId, { timer: scheduleRetry(2) });
-    }
-  }
+  // 낙관적 즉시 표시 & 로컬 캐시 저장
+  state.messages.push(message);
+  persistWorkspaceCache();
+  renderChatTimeline(true);
   if (!IS_MOBILE) el.chatInput.focus();
+
+  state.pendingMutations++;
+  try {
+    const res = await callApi({
+      action: "add_message",
+      pinHash: state.pinHash,
+      message
+    });
+    if (res && res.code === "AUTH_FAIL") {
+      handleRemoteAuthInvalidated();
+      return;
+    }
+    if (res && res.rev !== undefined) {
+      state.rev = String(res.rev);
+      persistWorkspaceCache();
+    }
+    setSyncStatus("ok");
+  } catch (_) {
+    setSyncStatus("offline");
+    showToast("전송 실패 (오프라인)", "error");
+  } finally {
+    state.pendingMutations = Math.max(0, state.pendingMutations - 1);
+  }
 }
 
 function renderTextWithSafeLinks(container, text) {
@@ -3044,95 +1768,96 @@ function renderTextWithSafeLinks(container, text) {
   }
 }
 
-function appendChatTextBubble({ id, text, isMine, device, ts }, shouldPersist = true) {
-  const wrapper = document.createElement("div");
-  wrapper.className = `msg-pop flex flex-col ${isMine ? "items-end" : "items-start"}`;
+function renderChatTimeline(forceScrollBottom = false) {
+  const nearBottom = forceScrollBottom ||
+    (el.chatList.scrollHeight - el.chatList.scrollTop - el.chatList.clientHeight < 90);
 
-  const meta = document.createElement("div");
-  meta.className = "text-[11px] font-bold text-slate-400 px-1 mb-0.5";
-  meta.textContent = `${isMine ? "나" : device} · ${formatTimeHHMM(ts)}`;
-  wrapper.appendChild(meta);
+  // 텍스트 메시지와 파일 기록을 시간순 통합
+  const timeline = [
+    ...state.messages.map(m => ({ kind: "text", ts: m.createdAt || 0, data: m })),
+    ...state.files.map(f => ({ kind: "file_rec", ts: f.createdAt || 0, data: f }))
+  ].sort((a, b) => a.ts - b.ts);
 
-  const bubble = document.createElement("div");
-  bubble.className = isMine
-    ? "max-w-[88%] rounded-2xl rounded-tr-sm px-3.5 py-2.5 bg-cyan-950/85 border border-cyan-500/45 shadow-md"
-    : "max-w-[88%] rounded-2xl rounded-tl-sm px-3.5 py-2.5 bg-slate-900/95 border border-slate-700/80 shadow-md";
+  el.chatList.innerHTML = "";
+  const frag = document.createDocumentFragment();
 
-  const body = document.createElement("div");
-  body.className = "text-sm text-slate-100 whitespace-pre-wrap break-words leading-relaxed select-text";
-  renderTextWithSafeLinks(body, text);
-  bubble.appendChild(body);
+  for (const entry of timeline) {
+    if (entry.kind === "text") {
+      const m = entry.data;
+      const isMine = m.device === MY_DEVICE;
+      const wrapper = document.createElement("div");
+      wrapper.className = `flex flex-col ${isMine ? "items-end" : "items-start"}`;
 
-  // 우클릭(PC) 및 길게 누르기(모바일) → 컨텍스트 메뉴([메모로 저장] / [복사])
-  attachBubbleContextTrigger(bubble, text);
+      const meta = document.createElement("div");
+      meta.className = "text-[11px] font-bold text-slate-400 px-1 mb-0.5";
+      meta.textContent = `${m.device} · ${formatTimeHHMM(m.createdAt)}`;
+      wrapper.appendChild(meta);
 
-  wrapper.appendChild(bubble);
-  el.chatList.appendChild(wrapper);
-  el.chatList.scrollTop = el.chatList.scrollHeight;
+      const bubble = document.createElement("div");
+      bubble.className = isMine
+        ? "max-w-[88%] rounded-2xl rounded-tr-sm px-3.5 py-2.5 bg-cyan-950/85 border border-cyan-500/45 shadow-md"
+        : "max-w-[88%] rounded-2xl rounded-tl-sm px-3.5 py-2.5 bg-slate-900/95 border border-slate-700/80 shadow-md";
 
-  state.chatMessages.push({ id, kind: "text", text, isMine, device, ts });
-  if (shouldPersist) persistChatToLocal();
+      const body = document.createElement("div");
+      body.className = "text-sm text-slate-100 whitespace-pre-wrap break-words leading-relaxed select-text";
+      renderTextWithSafeLinks(body, m.text);
+      bubble.appendChild(body);
+
+      attachBubbleContextTrigger(bubble, m.id, m.text);
+      wrapper.appendChild(bubble);
+      frag.appendChild(wrapper);
+    } else {
+      const f = entry.data;
+      const isMine = f.device === MY_DEVICE;
+      const wrapper = document.createElement("div");
+      wrapper.className = `flex flex-col ${isMine ? "items-end" : "items-start"}`;
+
+      const meta = document.createElement("div");
+      meta.className = "text-[11px] font-bold text-slate-400 px-1 mb-0.5";
+      meta.textContent = `${f.device} · ${formatTimeHHMM(f.createdAt)}`;
+      wrapper.appendChild(meta);
+
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "max-w-[85%] text-left flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800/95 border border-slate-700/80 hover:border-cyan-500/50 transition";
+      card.addEventListener("click", () => {
+        if (f.kind === "media") openMediaLightbox(f.id);
+        else openFilePreviewOrDownload(f.id);
+      });
+
+      const tag = document.createElement("span");
+      tag.className = f.kind === "media"
+        ? "px-1.5 py-0.5 rounded bg-pink-500/20 text-pink-300 text-[10px] font-extrabold uppercase shrink-0"
+        : "px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 text-[10px] font-extrabold uppercase shrink-0";
+      tag.textContent = f.kind === "media" ? (f.isVideo ? "영상" : "사진") : f.ext;
+
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "text-xs font-bold text-slate-200 truncate";
+      nameSpan.textContent = f.name;
+
+      const sizeSpan = document.createElement("span");
+      sizeSpan.className = "text-[11px] font-mono text-slate-400 shrink-0";
+      sizeSpan.textContent = formatBytes(f.size);
+
+      card.appendChild(tag);
+      card.appendChild(nameSpan);
+      card.appendChild(sizeSpan);
+      wrapper.appendChild(card);
+      frag.appendChild(wrapper);
+    }
+  }
+
+  el.chatList.appendChild(frag);
+  if (nearBottom) {
+    el.chatList.scrollTop = el.chatList.scrollHeight;
+  }
 }
 
-function appendChatFileRecord({ item, category, isMine }, shouldPersist = true, existingRecordId = null) {
-  const wrapper = document.createElement("div");
-  wrapper.className = `msg-pop flex flex-col ${isMine ? "items-end" : "items-start"}`;
-
-  const meta = document.createElement("div");
-  meta.className = "text-[11px] font-bold text-slate-400 px-1 mb-0.5";
-  meta.textContent = `${item.fromDevice} · ${formatTimeHHMM(item.ts)}`;
-  wrapper.appendChild(meta);
-
-  const card = document.createElement("button");
-  card.type = "button";
-  card.className = "max-w-[85%] text-left flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800/95 border border-slate-700/80 hover:border-cyan-500/50 transition";
-  card.addEventListener("click", () => {
-    if (category === "media") openMediaLightbox(item.id);
-    else openFilePreviewOrDownload(item.id);
-  });
-
-  const tag = document.createElement("span");
-  tag.className = category === "media"
-    ? "px-1.5 py-0.5 rounded bg-pink-500/20 text-pink-300 text-[10px] font-extrabold uppercase shrink-0"
-    : "px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 text-[10px] font-extrabold uppercase shrink-0";
-  tag.textContent = category === "media" ? (item.isVideo ? "영상" : "사진") : item.ext;
-
-  const nameSpan = document.createElement("span");
-  nameSpan.className = "text-xs font-bold text-slate-200 truncate";
-  nameSpan.textContent = item.name;
-
-  const sizeSpan = document.createElement("span");
-  sizeSpan.className = "text-[11px] font-mono text-slate-400 shrink-0";
-  sizeSpan.textContent = formatBytes(item.size);
-
-  card.appendChild(tag);
-  card.appendChild(nameSpan);
-  card.appendChild(sizeSpan);
-  wrapper.appendChild(card);
-
-  el.chatList.appendChild(wrapper);
-  el.chatList.scrollTop = el.chatList.scrollHeight;
-
-  state.chatMessages.push({
-    id: existingRecordId || makeId("frec"),
-    kind: category,
-    itemId: item.id,
-    name: item.name,
-    size: item.size,
-    ext: item.ext,
-    isVideo: Boolean(item.isVideo),
-    isMine: Boolean(isMine),
-    device: item.fromDevice,
-    ts: item.ts
-  });
-  if (shouldPersist) persistChatToLocal();
-}
-
-// ---------------- 컨텍스트 메뉴 (우클릭 / 모바일 롱프레스) ----------------
-function attachBubbleContextTrigger(targetEl, text) {
+// ---------------- 컨텍스트 메뉴 (우클릭 / 모바일 길게 누르기) ----------------
+function attachBubbleContextTrigger(targetEl, msgId, text) {
   targetEl.addEventListener("contextmenu", (e) => {
     e.preventDefault();
-    openChatContextMenu(e.clientX, e.clientY, text);
+    openChatContextMenu(e.clientX, e.clientY, msgId, text);
   });
 
   let pressTimer = null;
@@ -3146,7 +1871,7 @@ function attachBubbleContextTrigger(targetEl, text) {
     startY = t.clientY;
     clearTimeout(pressTimer);
     pressTimer = setTimeout(() => {
-      openChatContextMenu(startX, startY, text);
+      openChatContextMenu(startX, startY, msgId, text);
     }, 520);
   }, { passive: true });
 
@@ -3166,26 +1891,34 @@ function attachBubbleContextTrigger(targetEl, text) {
   targetEl.addEventListener("touchcancel", cancelTouch);
 }
 
-function openChatContextMenu(x, y, text) {
+function openChatContextMenu(x, y, msgId, text) {
+  state.contextMsgId = msgId;
   state.contextMsgText = text;
   state.contextOpenedAt = Date.now();
   const menu = el.chatContextMenu;
   menu.classList.remove("hidden");
 
   const mw = menu.offsetWidth || 150;
-  const mh = menu.offsetHeight || 80;
-  const clampedX = Math.min(window.innerWidth - mw - 8, Math.max(8, x));
-  const clampedY = Math.min(window.innerHeight - mh - 8, Math.max(8, y));
-  menu.style.left = clampedX + "px";
-  menu.style.top = clampedY + "px";
+  const mh = menu.offsetHeight || 110;
+  menu.style.left = Math.min(window.innerWidth - mw - 8, Math.max(8, x)) + "px";
+  menu.style.top = Math.min(window.innerHeight - mh - 8, Math.max(8, y)) + "px";
 }
 
 function closeChatContextMenu() {
   el.chatContextMenu.classList.add("hidden");
+  state.contextMsgId = "";
   state.contextMsgText = "";
 }
 
-function saveContextMsgToMemo() {
+async function copyContextMsg() {
+  const txt = state.contextMsgText;
+  closeChatContextMenu();
+  if (!txt) return;
+  const ok = await copyTextToClipboard(txt);
+  if (ok) showToast("복사됨", "success");
+}
+
+async function saveContextMsgToMemo() {
   const fullText = state.contextMsgText;
   closeChatContextMenu();
   if (!fullText) return;
@@ -3199,112 +1932,47 @@ function saveContextMsgToMemo() {
   };
 
   state.memos.unshift(memo);
-  persistMemosToLocal();
+  persistWorkspaceCache();
   renderMemoDropdownList();
-  publishSignal({ type: "MEMO_UPSERT", memo });
-  showToast("메모함에 저장되었습니다.", "success");
+  showToast("메모 저장됨", "success");
+
+  state.pendingMutations++;
+  try {
+    const res = await callApi({ action: "save_memo", pinHash: state.pinHash, memo });
+    if (res && res.code === "AUTH_FAIL") { handleRemoteAuthInvalidated(); return; }
+    if (res && res.rev !== undefined) { state.rev = String(res.rev); persistWorkspaceCache(); }
+  } catch (_) {
+  } finally {
+    state.pendingMutations = Math.max(0, state.pendingMutations - 1);
+  }
 }
 
-async function copyContextMsg() {
-  const txt = state.contextMsgText;
+async function deleteContextMsg() {
+  const msgId = state.contextMsgId;
   closeChatContextMenu();
-  if (!txt) return;
-  const ok = await copyTextToClipboard(txt);
-  if (ok) showToast("복사되었습니다.", "success");
-}
+  if (!msgId) return;
 
-// ---------------- 독립 메모장 (pinHash별 localStorage 영구 저장 + 실시간 동기화) ----------------
-function loadMemosFromLocal(pinHash = state.activePinHash) {
-  const mKey = pinHash ? getMemoStorageKey(pinHash) : MEMO_STORAGE_KEY;
-  const dKey = pinHash ? getMemoDeletedStorageKey(pinHash) : MEMO_DELETED_KEY;
+  state.messages = state.messages.filter(m => m.id !== msgId);
+  persistWorkspaceCache();
+  renderChatTimeline(false);
+
+  state.pendingMutations++;
   try {
-    let rawStr = localStorage.getItem(mKey);
-    // 구버전 공용 키 데이터가 있고 신규 키가 비어 있으면 1회 마이그레이션
-    if (!rawStr && mKey !== MEMO_STORAGE_KEY) {
-      const legacy = localStorage.getItem(MEMO_STORAGE_KEY);
-      if (legacy) {
-        rawStr = legacy;
-        try { localStorage.setItem(mKey, legacy); } catch (_) {}
-      }
-    }
-    const raw = JSON.parse(rawStr || "[]");
-    state.memos = Array.isArray(raw) ? raw.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)) : [];
+    const res = await callApi({
+      action: "delete_message",
+      pinHash: state.pinHash,
+      id: msgId,
+      messageId: msgId
+    });
+    if (res && res.code === "AUTH_FAIL") { handleRemoteAuthInvalidated(); return; }
+    if (res && res.rev !== undefined) { state.rev = String(res.rev); persistWorkspaceCache(); }
   } catch (_) {
-    state.memos = [];
-  }
-  try {
-    const delStr = localStorage.getItem(dKey) || (dKey !== MEMO_DELETED_KEY ? localStorage.getItem(MEMO_DELETED_KEY) : null);
-    const del = JSON.parse(delStr || "{}");
-    state.deletedMemos = del && typeof del === "object" ? del : {};
-  } catch (_) {
-    state.deletedMemos = {};
+  } finally {
+    state.pendingMutations = Math.max(0, state.pendingMutations - 1);
   }
 }
 
-function persistMemosToLocal(pinHash = state.activePinHash) {
-  const mKey = pinHash ? getMemoStorageKey(pinHash) : MEMO_STORAGE_KEY;
-  const dKey = pinHash ? getMemoDeletedStorageKey(pinHash) : MEMO_DELETED_KEY;
-  try {
-    localStorage.setItem(mKey, JSON.stringify(state.memos));
-    localStorage.setItem(dKey, JSON.stringify(state.deletedMemos));
-  } catch (_) {}
-}
-
-function mergeRemoteMemos(remoteMemos, remoteDeleted) {
-  let changed = false;
-
-  for (const [id, delTs] of Object.entries(remoteDeleted || {})) {
-    if (!state.deletedMemos[id] || delTs > state.deletedMemos[id]) {
-      state.deletedMemos[id] = delTs;
-      changed = true;
-    }
-  }
-
-  for (const rm of remoteMemos) {
-    if (!rm || !rm.id) continue;
-    const delTs = state.deletedMemos[rm.id] || 0;
-    if (delTs >= (rm.updatedAt || 0)) continue;
-
-    const idx = state.memos.findIndex(m => m.id === rm.id);
-    if (idx === -1) {
-      state.memos.push(rm);
-      changed = true;
-    } else if ((rm.updatedAt || 0) > (state.memos[idx].updatedAt || 0)) {
-      state.memos[idx] = rm;
-      changed = true;
-    }
-  }
-
-  const beforeLen = state.memos.length;
-  state.memos = state.memos.filter(m => (state.deletedMemos[m.id] || 0) < (m.updatedAt || 0));
-  if (state.memos.length !== beforeLen) changed = true;
-
-  if (changed) {
-    state.memos.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-    persistMemosToLocal();
-    renderMemoDropdownList();
-  }
-}
-
-function applyRemoteMemoUpsert(memo) {
-  const delTs = state.deletedMemos[memo.id] || 0;
-  if (delTs >= (memo.updatedAt || 0)) return;
-  const idx = state.memos.findIndex(m => m.id === memo.id);
-  if (idx === -1) state.memos.unshift(memo);
-  else if ((memo.updatedAt || 0) >= (state.memos[idx].updatedAt || 0)) state.memos[idx] = memo;
-  state.memos.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  persistMemosToLocal();
-  renderMemoDropdownList();
-}
-
-function applyRemoteMemoDelete(memoId, deletedAt) {
-  state.deletedMemos[memoId] = Math.max(state.deletedMemos[memoId] || 0, deletedAt);
-  state.memos = state.memos.filter(m => m.id !== memoId);
-  persistMemosToLocal();
-  renderMemoDropdownList();
-  if (state.editingMemoId === memoId) closeMemoPopup();
-}
-
+// ---------------- 독립 메모장 (드라이브 전 기기 동기화) ----------------
 function toggleMemoDropdown(e) {
   if (e) e.stopPropagation();
   el.memoDropdown.classList.toggle("hidden");
@@ -3321,14 +1989,6 @@ function renderMemoDropdownList() {
   el.memoCountBadge.textContent = String(state.memos.length);
   el.memoTitleList.innerHTML = "";
 
-  if (state.memos.length === 0) {
-    const empty = document.createElement("div");
-    empty.className = "px-3 py-5 text-center text-xs text-slate-500";
-    empty.textContent = "비어 있음";
-    el.memoTitleList.appendChild(empty);
-    return;
-  }
-
   state.memos.forEach((memo) => {
     const row = document.createElement("button");
     row.type = "button";
@@ -3336,7 +1996,6 @@ function renderMemoDropdownList() {
     row.textContent = memo.title || "제목 없음";
     row.title = memo.title || "제목 없음";
 
-    // 데스크톱 더블 클릭, 모바일/터치 기기 단일 탭으로 편집 팝업 오픈
     row.addEventListener("dblclick", () => openMemoPopup(memo.id));
     if (IS_TOUCH_DEVICE) {
       row.addEventListener("click", () => openMemoPopup(memo.id));
@@ -3375,15 +2034,15 @@ function closeMemoPopup() {
   state.editingMemoId = null;
 }
 
-function saveCurrentMemo() {
+async function saveCurrentMemo() {
   const content = el.memoBodyInput.value;
   let title = (el.memoTitleInput.value || "").trim();
   if (!title) {
     title = (content.split(/\r?\n/).find(l => l.trim().length > 0) || "제목 없음").trim().slice(0, 60);
   }
   const now = Date.now();
-
   let targetMemo;
+
   if (state.editingMemoId) {
     const idx = state.memos.findIndex(m => m.id === state.editingMemoId);
     if (idx !== -1) {
@@ -3397,67 +2056,322 @@ function saveCurrentMemo() {
   }
 
   state.memos.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  persistMemosToLocal();
+  persistWorkspaceCache();
   renderMemoDropdownList();
-  publishSignal({ type: "MEMO_UPSERT", memo: targetMemo });
   closeMemoPopup();
   showToast("메모 저장됨", "success");
+
+  state.pendingMutations++;
+  try {
+    const res = await callApi({ action: "save_memo", pinHash: state.pinHash, memo: targetMemo });
+    if (res && res.code === "AUTH_FAIL") { handleRemoteAuthInvalidated(); return; }
+    if (res && res.rev !== undefined) { state.rev = String(res.rev); persistWorkspaceCache(); }
+  } catch (_) {
+    showToast("드라이브 저장 지연", "warn");
+  } finally {
+    state.pendingMutations = Math.max(0, state.pendingMutations - 1);
+  }
 }
 
-function deleteCurrentMemo() {
+async function deleteCurrentMemo() {
   if (!state.editingMemoId) return;
   const id = state.editingMemoId;
-  const now = Date.now();
-  state.deletedMemos[id] = now;
   state.memos = state.memos.filter(m => m.id !== id);
-  persistMemosToLocal();
+  persistWorkspaceCache();
   renderMemoDropdownList();
-  publishSignal({ type: "MEMO_DELETE", memoId: id, deletedAt: now });
   closeMemoPopup();
   showToast("메모 삭제됨", "info");
+
+  state.pendingMutations++;
+  try {
+    const res = await callApi({ action: "delete_memo", pinHash: state.pinHash, id, memoId: id });
+    if (res && res.code === "AUTH_FAIL") { handleRemoteAuthInvalidated(); return; }
+    if (res && res.rev !== undefined) { state.rev = String(res.rev); persistWorkspaceCache(); }
+  } catch (_) {
+  } finally {
+    state.pendingMutations = Math.max(0, state.pendingMutations - 1);
+  }
 }
 
-// ---------------- 우측 상단 25%: 미디어 갤러리 ----------------
-function renderMediaGallery() {
-  const count = state.mediaItems.length;
-  el.mediaCountBadge.textContent = String(count);
-  el.mobMediaCount.textContent = String(count);
+// ---------------- 파일 업로드 · driveId별 IndexedDB 영구 캐싱 ----------------
+function enqueueFilesToUpload(fileList) {
+  const incoming = Array.from(fileList || []).filter(Boolean);
+  for (const f of incoming) {
+    if (f.size > MAX_UPLOAD_BYTES) {
+      showToast(`25MB 초과 제외: ${f.name}`, "warn");
+      continue;
+    }
+    state.uploadQueue.push(f);
+  }
+  if (!state.isUploading && state.uploadQueue.length > 0) {
+    processUploadQueue();
+  }
+}
 
-  // 유효하지 않은 선택 ID 정리
-  const validIds = new Set(state.mediaItems.map(i => i.id));
+async function processUploadQueue() {
+  state.isUploading = true;
+  state.pendingMutations++;
+  const total = state.uploadQueue.length;
+  let done = 0;
+
+  try {
+    while (state.uploadQueue.length > 0 && state.authenticated) {
+      const file = state.uploadQueue.shift();
+      done++;
+      const name = file.name || `file_${Date.now()}`;
+      const mimeType = file.type || "application/octet-stream";
+      const cls = classifyFileKind(name, mimeType);
+      const id = makeId(cls.kind === "media" ? "med" : "fil");
+      const createdAt = Date.now();
+
+      showTransferBar(`업로드 중 · ${name}`, Math.min(90, Math.round(((done - 0.6) / Math.max(1, total)) * 100)));
+
+      let base64 = "";
+      try {
+        base64 = await blobToPureBase64(file);
+      } catch (_) {
+        showToast(`읽기 실패: ${name}`, "error");
+        continue;
+      }
+
+      try {
+        const res = await callApi({
+          action: "upload_file",
+          pinHash: state.pinHash,
+          id,
+          name,
+          mimeType,
+          size: file.size,
+          kind: cls.kind,
+          device: MY_DEVICE,
+          base64,
+          createdAt
+        });
+
+        if (res && res.code === "AUTH_FAIL") {
+          handleRemoteAuthInvalidated();
+          return;
+        }
+        if (!res || res.ok === false) {
+          showToast(`업로드 실패: ${name}`, "error");
+          continue;
+        }
+
+        const uploadedMeta = (res.file && typeof res.file === "object") ? res.file : res;
+        const driveId = String(uploadedMeta.driveId || res.driveId || id);
+        const normalized = normalizeFile({
+          id: uploadedMeta.id || id,
+          driveId,
+          name,
+          mimeType,
+          size: file.size,
+          kind: cls.kind,
+          createdAt,
+          device: MY_DEVICE
+        });
+
+        // 내가 업로드한 원본 Blob은 즉시 IndexedDB 및 메모리에 캐싱 (중복 get_file 방지)
+        setMemoryBlob(driveId, file);
+        await idbPutBlob(driveId, file, mimeType);
+
+        if (!state.files.some(x => x.id === normalized.id || (driveId && x.driveId === driveId))) {
+          state.files.unshift(normalized);
+        }
+        if (res.rev !== undefined) state.rev = String(res.rev);
+        persistWorkspaceCache();
+        renderAllPanels(true);
+        showTransferBar(`업로드 완료 · ${name}`, Math.round((done / Math.max(1, total)) * 100));
+      } catch (_) {
+        setSyncStatus("offline");
+        showToast(`업로드 오류: ${name}`, "error");
+      }
+    }
+  } finally {
+    state.isUploading = false;
+    state.pendingMutations = Math.max(0, state.pendingMutations - 1);
+    hideTransferBar();
+  }
+}
+
+async function ensureFileBlob(item) {
+  if (!item) return null;
+  const cacheKey = getCacheKeyForFile(item);
+
+  // 1. 메모리 캐시
+  const mem = state.blobCache.get(cacheKey);
+  if (mem && mem.blob) return mem;
+
+  // 2. IndexedDB 캐시
+  const dbBlob = await idbGetBlob(cacheKey);
+  if (dbBlob) {
+    return setMemoryBlob(cacheKey, dbBlob);
+  }
+
+  // 3. 드라이브 원격 페치 (중복 요청 병합)
+  if (!item.driveId || !state.authenticated) return null;
+  if (state.inFlightFetches.has(cacheKey)) {
+    return await state.inFlightFetches.get(cacheKey);
+  }
+
+  const fetchPromise = (async () => {
+    try {
+      const res = await callApi({
+        action: "get_file",
+        pinHash: state.pinHash,
+        driveId: item.driveId
+      });
+      if (res && res.code === "AUTH_FAIL") {
+        handleRemoteAuthInvalidated();
+        return null;
+      }
+      const b64 = (res && (res.base64 || (res.data && res.data.base64))) || "";
+      if (!b64) return null;
+      const mime = (res && (res.mimeType || (res.data && res.data.mimeType))) || item.mimeType || "application/octet-stream";
+      const blob = base64ToBlob(b64, mime);
+      await idbPutBlob(cacheKey, blob, mime);
+      return setMemoryBlob(cacheKey, blob);
+    } catch (_) {
+      return null;
+    } finally {
+      state.inFlightFetches.delete(cacheKey);
+    }
+  })();
+
+  state.inFlightFetches.set(cacheKey, fetchPromise);
+  return await fetchPromise;
+}
+
+async function hydrateCachedMediaBlobs() {
+  const mediaList = state.files.filter(f => f.kind === "media");
+  for (const item of mediaList) {
+    const key = getCacheKeyForFile(item);
+    if (state.blobCache.has(key)) continue;
+
+    // IndexedDB에 있으면 즉시 메모리로 복원
+    const dbBlob = await idbGetBlob(key);
+    if (dbBlob) {
+      const entry = setMemoryBlob(key, dbBlob);
+      patchMediaThumbnailDom(item.id, entry.url, item.isVideo);
+      continue;
+    }
+
+    // IndexedDB에 없는 이미지(<=6MB)만 백그라운드 썸네일 큐에 추가
+    if (!item.isVideo && item.driveId && item.size <= AUTO_THUMB_MAX_BYTES) {
+      if (!state.thumbQueue.some(q => q.id === item.id)) {
+        state.thumbQueue.push(item);
+      }
+    }
+  }
+  drainThumbnailQueue();
+}
+
+function drainThumbnailQueue() {
+  while (state.activeThumbLoads < 2 && state.thumbQueue.length > 0 && state.authenticated) {
+    const item = state.thumbQueue.shift();
+    const key = getCacheKeyForFile(item);
+    if (state.blobCache.has(key)) continue;
+
+    state.activeThumbLoads++;
+    ensureFileBlob(item).then((entry) => {
+      if (entry && entry.url) {
+        patchMediaThumbnailDom(item.id, entry.url, item.isVideo);
+      }
+    }).finally(() => {
+      state.activeThumbLoads--;
+      drainThumbnailQueue();
+    });
+  }
+}
+
+function patchMediaThumbnailDom(itemId, url, isVideo) {
+  const safeId = (typeof CSS !== "undefined" && typeof CSS.escape === "function")
+    ? CSS.escape(itemId)
+    : String(itemId).replace(/"/g, '\\"');
+  const slot = el.mediaGrid.querySelector(`[data-media-slot="${safeId}"]`);
+  if (!slot) return;
+  slot.innerHTML = "";
+  if (isVideo) {
+    const vid = document.createElement("video");
+    vid.src = url + "#t=0.001";
+    vid.muted = true;
+    vid.playsInline = true;
+    vid.preload = "metadata";
+    vid.className = "w-full h-full object-cover";
+    slot.appendChild(vid);
+  } else {
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = "";
+    img.loading = "lazy";
+    img.className = "w-full h-full object-cover";
+    slot.appendChild(img);
+  }
+}
+
+// ---------------- 우측 상단 25%: 미디어 ----------------
+function getMediaItems() {
+  return state.files.filter(f => f.kind === "media");
+}
+
+function getDocFileItems() {
+  return state.files.filter(f => f.kind !== "media");
+}
+
+function renderMediaGallery() {
+  const items = getMediaItems();
+  el.mediaCountBadge.textContent = String(items.length);
+  el.mobMediaCount.textContent = String(items.length);
+
+  const validIds = new Set(items.map(i => i.id));
   for (const id of Array.from(state.selectedMediaIds)) {
     if (!validIds.has(id)) state.selectedMediaIds.delete(id);
   }
 
   el.mediaGrid.innerHTML = "";
-  state.mediaItems.forEach((item) => {
+  items.forEach((item) => {
     const selected = state.selectedMediaIds.has(item.id);
+    const cached = state.blobCache.get(getCacheKeyForFile(item));
+
     const tile = document.createElement("div");
     tile.className = `group relative aspect-square rounded-xl overflow-hidden bg-slate-950 border transition cursor-pointer ${
       selected ? "border-cyan-400 ring-1 ring-cyan-400/60" : "border-slate-800 hover:border-cyan-500/50"
     }`;
     tile.addEventListener("click", () => openMediaLightbox(item.id));
 
-    if (item.isVideo) {
-      const vid = document.createElement("video");
-      vid.src = item.url + "#t=0.001";
-      vid.muted = true;
-      vid.playsInline = true;
-      vid.preload = "metadata";
-      vid.className = "w-full h-full object-cover";
-      tile.appendChild(vid);
+    const mediaSlot = document.createElement("div");
+    mediaSlot.setAttribute("data-media-slot", item.id);
+    mediaSlot.className = "w-full h-full flex items-center justify-center bg-slate-900/70";
 
+    if (cached && cached.url) {
+      if (item.isVideo) {
+        const vid = document.createElement("video");
+        vid.src = cached.url + "#t=0.001";
+        vid.muted = true;
+        vid.playsInline = true;
+        vid.preload = "metadata";
+        vid.className = "w-full h-full object-cover";
+        mediaSlot.appendChild(vid);
+      } else {
+        const img = document.createElement("img");
+        img.src = cached.url;
+        img.alt = item.name;
+        img.loading = "lazy";
+        img.className = "w-full h-full object-cover";
+        mediaSlot.appendChild(img);
+      }
+    } else {
+      const placeholder = document.createElement("span");
+      placeholder.className = "text-[11px] font-extrabold text-slate-500 uppercase";
+      placeholder.textContent = item.ext;
+      mediaSlot.appendChild(placeholder);
+    }
+    tile.appendChild(mediaSlot);
+
+    if (item.isVideo) {
       const playBadge = document.createElement("div");
       playBadge.className = "absolute inset-0 flex items-center justify-center pointer-events-none";
       playBadge.innerHTML = `<div class="w-9 h-9 rounded-full bg-slate-950/75 border border-white/30 flex items-center justify-center text-white text-xs pl-0.5 shadow-lg">▶</div>`;
       tile.appendChild(playBadge);
-    } else {
-      const img = document.createElement("img");
-      img.src = item.url;
-      img.alt = item.name;
-      img.loading = "lazy";
-      img.className = "w-full h-full object-cover";
-      tile.appendChild(img);
     }
 
     // 좌상단 체크박스
@@ -3479,7 +2393,7 @@ function renderMediaGallery() {
     chkWrap.appendChild(chk);
     tile.appendChild(chkWrap);
 
-    // 우상단 개별 삭제 버튼
+    // 우상단 개별 삭제
     const delBtn = document.createElement("button");
     delBtn.type = "button";
     delBtn.title = "삭제";
@@ -3487,7 +2401,7 @@ function renderMediaGallery() {
     delBtn.textContent = "✕";
     delBtn.addEventListener("click", (e) => {
       e.stopPropagation();
-      deleteSyncedItem("media", item.id);
+      deleteDriveFiles([item]);
     });
     tile.appendChild(delBtn);
 
@@ -3496,7 +2410,7 @@ function renderMediaGallery() {
     overlay.className = "absolute inset-x-0 bottom-0 px-2 py-1 bg-gradient-to-t from-slate-950/95 via-slate-950/60 to-transparent flex items-center justify-between text-[10px] font-bold pointer-events-none";
     const timeEl = document.createElement("span");
     timeEl.className = "text-slate-300 font-mono";
-    timeEl.textContent = formatTimeHHMM(item.ts);
+    timeEl.textContent = formatTimeHHMM(item.createdAt);
     const extEl = document.createElement("span");
     extEl.className = "px-1 rounded bg-slate-900/90 text-cyan-300 uppercase";
     extEl.textContent = item.ext;
@@ -3512,23 +2426,23 @@ function renderMediaGallery() {
 
 function toggleSelectAllMedia(checked) {
   state.selectedMediaIds.clear();
-  if (checked) state.mediaItems.forEach(i => state.selectedMediaIds.add(i.id));
+  if (checked) getMediaItems().forEach(i => state.selectedMediaIds.add(i.id));
   renderMediaGallery();
 }
 
-// ---------------- 우측 하단 25%: 전송 파일 목록 ----------------
+// ---------------- 우측 하단 25%: 파일 ----------------
 function renderFileTable() {
-  const count = state.fileItems.length;
-  el.fileCountBadge.textContent = String(count);
-  el.mobFileCount.textContent = String(count);
+  const items = getDocFileItems();
+  el.fileCountBadge.textContent = String(items.length);
+  el.mobFileCount.textContent = String(items.length);
 
-  const validIds = new Set(state.fileItems.map(i => i.id));
+  const validIds = new Set(items.map(i => i.id));
   for (const id of Array.from(state.selectedFileIds)) {
     if (!validIds.has(id)) state.selectedFileIds.delete(id);
   }
 
   el.fileTableBody.innerHTML = "";
-  state.fileItems.forEach((item) => {
+  items.forEach((item) => {
     const selected = state.selectedFileIds.has(item.id);
     const previewMode = getPreviewMode(item);
 
@@ -3536,7 +2450,6 @@ function renderFileTable() {
     tr.className = `${selected ? "bg-cyan-500/10" : "hover:bg-slate-900/70"} transition cursor-pointer`;
     tr.addEventListener("click", () => openFilePreviewOrDownload(item.id));
 
-    // 체크박스
     const tdChk = document.createElement("td");
     tdChk.className = "py-2 pl-3 pr-1";
     tdChk.addEventListener("click", (e) => e.stopPropagation());
@@ -3552,18 +2465,15 @@ function renderFileTable() {
     });
     tdChk.appendChild(chk);
 
-    // 파일명
     const tdName = document.createElement("td");
     tdName.className = "py-2 px-2 max-w-[160px] sm:max-w-[220px] truncate font-bold text-slate-200";
     tdName.textContent = item.name;
     tdName.title = item.name;
 
-    // 날짜
     const tdDate = document.createElement("td");
     tdDate.className = "py-2 px-2 font-mono text-[11px] text-slate-400 whitespace-nowrap";
-    tdDate.textContent = formatShortDate(item.ts);
+    tdDate.textContent = formatShortDate(item.createdAt);
 
-    // 종류
     const tdExt = document.createElement("td");
     tdExt.className = "py-2 px-2 whitespace-nowrap";
     const badge = document.createElement("span");
@@ -3571,12 +2481,10 @@ function renderFileTable() {
     badge.textContent = item.ext;
     tdExt.appendChild(badge);
 
-    // 용량
     const tdSize = document.createElement("td");
     tdSize.className = "py-2 px-2 font-mono text-[11px] text-slate-300 whitespace-nowrap text-right";
     tdSize.textContent = formatBytes(item.size);
 
-    // 관리
     const tdAct = document.createElement("td");
     tdAct.className = "py-2 pl-2 pr-3 whitespace-nowrap text-right";
     tdAct.addEventListener("click", (e) => e.stopPropagation());
@@ -3597,7 +2505,7 @@ function renderFileTable() {
     saveBtn.type = "button";
     saveBtn.className = "px-2 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/40 text-[11px] font-extrabold text-cyan-100 transition";
     saveBtn.textContent = "저장";
-    saveBtn.addEventListener("click", () => triggerSingleDownload(item));
+    saveBtn.addEventListener("click", () => downloadSingleDriveItem(item));
     actWrap.appendChild(saveBtn);
 
     const delBtn = document.createElement("button");
@@ -3605,7 +2513,7 @@ function renderFileTable() {
     delBtn.title = "삭제";
     delBtn.className = "px-1.5 py-0.5 rounded bg-slate-800 hover:bg-rose-900/90 border border-slate-700 hover:border-rose-500/50 text-[11px] font-bold text-slate-400 hover:text-rose-200 transition";
     delBtn.textContent = "✕";
-    delBtn.addEventListener("click", () => deleteSyncedItem("file", item.id));
+    delBtn.addEventListener("click", () => deleteDriveFiles([item]));
     actWrap.appendChild(delBtn);
 
     tdAct.appendChild(actWrap);
@@ -3624,43 +2532,104 @@ function renderFileTable() {
 
 function toggleSelectAllFiles(checked) {
   state.selectedFileIds.clear();
-  if (checked) state.fileItems.forEach(i => state.selectedFileIds.add(i.id));
+  if (checked) getDocFileItems().forEach(i => state.selectedFileIds.add(i.id));
   renderFileTable();
 }
 
 function syncSelectionControls(kind) {
-  const items = kind === "media" ? state.mediaItems : state.fileItems;
+  const items = kind === "media" ? getMediaItems() : getDocFileItems();
   const sel = kind === "media" ? state.selectedMediaIds : state.selectedFileIds;
   const allChk = kind === "media" ? el.mediaSelectAll : el.fileSelectAll;
   const dlBtn = kind === "media" ? el.mediaDownloadBtn : el.fileDownloadBtn;
+  const delBtn = kind === "media" ? el.mediaDeleteBtn : el.fileDeleteBtn;
 
   const total = items.length;
   const n = sel.size;
   allChk.checked = total > 0 && n === total;
   allChk.indeterminate = n > 0 && n < total;
   dlBtn.disabled = n === 0;
+  delBtn.disabled = n === 0;
   dlBtn.textContent = n > 0 ? `선택 다운로드 (${n})` : "선택 다운로드";
 }
 
+// ---------------- 파일 일괄/개별 삭제 (delete_files) ----------------
+async function deleteSelectedItems(kind) {
+  const pool = kind === "media" ? getMediaItems() : getDocFileItems();
+  const sel = kind === "media" ? state.selectedMediaIds : state.selectedFileIds;
+  const targets = pool.filter(i => sel.has(i.id));
+  if (targets.length === 0) return;
+  await deleteDriveFiles(targets);
+}
+
+async function deleteDriveFiles(items) {
+  if (!items || items.length === 0) return;
+  const ids = items.map(i => i.id);
+  const driveIds = items.map(i => i.driveId).filter(Boolean);
+  const idSet = new Set(ids);
+
+  // 메모리·IndexedDB·UI 즉시 제거
+  for (const item of items) {
+    const key = getCacheKeyForFile(item);
+    const cached = state.blobCache.get(key);
+    if (cached) {
+      try { URL.revokeObjectURL(cached.url); } catch (_) {}
+      state.blobCache.delete(key);
+    }
+    idbDeleteBlob(key);
+    state.selectedMediaIds.delete(item.id);
+    state.selectedFileIds.delete(item.id);
+    if (state.activePreviewKey === item.id) closePreviewModal();
+  }
+
+  state.files = state.files.filter(f => !idSet.has(f.id));
+  persistWorkspaceCache();
+  renderAllPanels(false);
+
+  state.pendingMutations++;
+  try {
+    const res = await callApi({
+      action: "delete_files",
+      pinHash: state.pinHash,
+      ids,
+      driveIds
+    });
+    if (res && res.code === "AUTH_FAIL") { handleRemoteAuthInvalidated(); return; }
+    if (res && res.rev !== undefined) { state.rev = String(res.rev); persistWorkspaceCache(); }
+    showToast(`${items.length}개 삭제됨`, "info");
+  } catch (_) {
+    showToast("드라이브 삭제 지연", "warn");
+  } finally {
+    state.pendingMutations = Math.max(0, state.pendingMutations - 1);
+  }
+}
+
 // ---------------- 즉시 미리보기 (라이트박스 / PDF / 텍스트 / 오디오) ----------------
-function openMediaLightbox(itemId) {
-  const item = state.mediaItems.find(i => i.id === itemId);
+async function openMediaLightbox(itemId) {
+  const item = state.files.find(i => i.id === itemId);
   if (!item) {
     showToast("삭제된 미디어입니다.", "warn");
     return;
   }
 
-  state.activePreviewItemId = item.id;
+  showTransferBar(`불러오는 중 · ${item.name}`, 45);
+  const entry = await ensureFileBlob(item);
+  hideTransferBar();
+  if (!entry || !entry.url) {
+    showToast("파일을 불러오지 못했습니다.", "error");
+    return;
+  }
+
+  state.activePreviewKey = item.id;
   state.previewTextContent = "";
   el.previewCopyTextBtn.classList.add("hidden");
   el.previewTitle.textContent = `${item.name} (${formatBytes(item.size)})`;
-  el.previewNewTabBtn.href = item.url;
-  el.previewDownloadBtn.onclick = () => triggerSingleDownload(item);
+  el.previewNewTabBtn.href = entry.url;
+  el.previewDownloadBtn.onclick = () => triggerBlobDownload(entry.url, item.name);
 
   el.previewStage.innerHTML = "";
   if (item.isVideo) {
     const vid = document.createElement("video");
-    vid.src = item.url;
+    vid.src = entry.url;
     vid.controls = true;
     vid.autoplay = true;
     vid.playsInline = true;
@@ -3668,7 +2637,7 @@ function openMediaLightbox(itemId) {
     el.previewStage.appendChild(vid);
   } else {
     const img = document.createElement("img");
-    img.src = item.url;
+    img.src = entry.url;
     img.alt = item.name;
     img.className = "max-w-full max-h-full object-contain rounded-xl shadow-2xl";
     el.previewStage.appendChild(img);
@@ -3679,31 +2648,38 @@ function openMediaLightbox(itemId) {
 }
 
 async function openFilePreviewOrDownload(itemId) {
-  const item = state.fileItems.find(i => i.id === itemId);
+  const item = state.files.find(i => i.id === itemId);
   if (!item) {
     showToast("삭제된 파일입니다.", "warn");
     return;
   }
 
+  showTransferBar(`불러오는 중 · ${item.name}`, 45);
+  const entry = await ensureFileBlob(item);
+  hideTransferBar();
+  if (!entry || !entry.blob) {
+    showToast("파일을 불러오지 못했습니다.", "error");
+    return;
+  }
+
   const mode = getPreviewMode(item);
   if (mode === "none") {
-    triggerSingleDownload(item);
+    triggerBlobDownload(entry.url, item.name);
     return;
   }
 
   if (mode === "pdf") {
-    const win = window.open(item.url, "_blank", "noopener");
+    const win = window.open(entry.url, "_blank", "noopener");
     if (!win) {
-      // 팝업 차단 시 모달 내 PDF 임베드 폴백
-      state.activePreviewItemId = item.id;
+      state.activePreviewKey = item.id;
       state.previewTextContent = "";
       el.previewCopyTextBtn.classList.add("hidden");
       el.previewTitle.textContent = `${item.name} (${formatBytes(item.size)})`;
-      el.previewNewTabBtn.href = item.url;
-      el.previewDownloadBtn.onclick = () => triggerSingleDownload(item);
+      el.previewNewTabBtn.href = entry.url;
+      el.previewDownloadBtn.onclick = () => triggerBlobDownload(entry.url, item.name);
       el.previewStage.innerHTML = "";
       const iframe = document.createElement("iframe");
-      iframe.src = item.url;
+      iframe.src = entry.url;
       iframe.className = "w-full h-full rounded-xl border border-slate-700 bg-white";
       el.previewStage.appendChild(iframe);
       el.previewModal.classList.remove("hidden");
@@ -3712,10 +2688,10 @@ async function openFilePreviewOrDownload(itemId) {
     return;
   }
 
-  state.activePreviewItemId = item.id;
+  state.activePreviewKey = item.id;
   el.previewTitle.textContent = `${item.name} (${formatBytes(item.size)})`;
-  el.previewNewTabBtn.href = item.url;
-  el.previewDownloadBtn.onclick = () => triggerSingleDownload(item);
+  el.previewNewTabBtn.href = entry.url;
+  el.previewDownloadBtn.onclick = () => triggerBlobDownload(entry.url, item.name);
   el.previewStage.innerHTML = "";
 
   if (mode === "audio") {
@@ -3727,7 +2703,7 @@ async function openFilePreviewOrDownload(itemId) {
     nameEl.className = "text-sm font-extrabold text-cyan-200 break-all";
     nameEl.textContent = item.name;
     const audio = document.createElement("audio");
-    audio.src = item.url;
+    audio.src = entry.url;
     audio.controls = true;
     audio.autoplay = true;
     audio.className = "w-full";
@@ -3736,11 +2712,7 @@ async function openFilePreviewOrDownload(itemId) {
     el.previewStage.appendChild(box);
   } else if (mode === "text") {
     let txt = "";
-    try {
-      txt = await item.blob.text();
-    } catch (_) {
-      txt = "";
-    }
+    try { txt = await entry.blob.text(); } catch (_) {}
     state.previewTextContent = txt;
     el.previewCopyTextBtn.classList.remove("hidden");
     const pre = document.createElement("pre");
@@ -3755,33 +2727,40 @@ async function openFilePreviewOrDownload(itemId) {
 
 function closePreviewModal() {
   el.previewStage.querySelectorAll("video, audio").forEach((m) => {
-    try {
-      m.pause();
-      m.removeAttribute("src");
-      m.load();
-    } catch (_) {}
+    try { m.pause(); m.removeAttribute("src"); m.load(); } catch (_) {}
   });
   el.previewStage.innerHTML = "";
   el.previewModal.classList.add("hidden");
   el.previewModal.classList.remove("flex");
-  state.activePreviewItemId = null;
+  state.activePreviewKey = null;
   state.previewTextContent = "";
 }
 
 async function copyPreviewText() {
   if (!state.previewTextContent) return;
   const ok = await copyTextToClipboard(state.previewTextContent);
-  if (ok) showToast("복사되었습니다.", "success");
+  if (ok) showToast("복사됨", "success");
 }
 
-// ---------------- 다운로드 엔진 (PC 폴더 지정 / 모바일 OS 공유 시트 / JSZip 폴백) ----------------
-function triggerSingleDownload(item) {
+// ---------------- 다운로드 (PC 폴더 지정 / 모바일 OS 공유 시트 / JSZip 폴백) ----------------
+function triggerBlobDownload(url, name) {
   const a = document.createElement("a");
-  a.href = item.url;
-  a.download = item.name;
+  a.href = url;
+  a.download = name;
   document.body.appendChild(a);
   a.click();
   a.remove();
+}
+
+async function downloadSingleDriveItem(item) {
+  showTransferBar(`준비 중 · ${item.name}`, 50);
+  const entry = await ensureFileBlob(item);
+  hideTransferBar();
+  if (!entry || !entry.url) {
+    showToast("다운로드 실패", "error");
+    return;
+  }
+  triggerBlobDownload(entry.url, item.name);
 }
 
 function buildUniqueName(name, usedNames) {
@@ -3800,80 +2779,85 @@ function buildUniqueName(name, usedNames) {
   return finalName;
 }
 
-async function downloadAsZipFallback(items) {
-  if (items.length === 1) {
-    triggerSingleDownload(items[0]);
+async function downloadAsZipFallback(resolvedList) {
+  if (resolvedList.length === 1) {
+    triggerBlobDownload(resolvedList[0].url, resolvedList[0].item.name);
     showToast("다운로드 완료", "success");
     return;
   }
   if (typeof JSZip === "undefined") {
-    items.forEach((it, idx) => setTimeout(() => triggerSingleDownload(it), idx * 200));
+    resolvedList.forEach((r, idx) => setTimeout(() => triggerBlobDownload(r.url, r.item.name), idx * 200));
     return;
   }
-  showTransferBar(`압축 생성 중 (${items.length}개)...`, 30);
+  showTransferBar(`압축 중 (${resolvedList.length}개)...`, 30);
   try {
     const zip = new JSZip();
     const used = new Set();
-    for (const item of items) {
-      zip.file(buildUniqueName(item.name, used), item.blob);
+    for (const r of resolvedList) {
+      zip.file(buildUniqueName(r.item.name, used), r.blob);
     }
     const zipBlob = await zip.generateAsync({ type: "blob" }, (meta) => {
-      showTransferBar(`압축 생성 중 (${items.length}개)...`, Math.round(meta.percent));
+      showTransferBar(`압축 중 (${resolvedList.length}개)...`, Math.round(meta.percent));
     });
     const now = new Date();
     const stamp = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,"0")}${String(now.getDate()).padStart(2,"0")}_${String(now.getHours()).padStart(2,"0")}${String(now.getMinutes()).padStart(2,"0")}${String(now.getSeconds()).padStart(2,"0")}`;
     const zipUrl = URL.createObjectURL(zipBlob);
-    const a = document.createElement("a");
-    a.href = zipUrl;
-    a.download = `shoong-sync_${stamp}.zip`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    triggerBlobDownload(zipUrl, `shoong-sync_${stamp}.zip`);
     setTimeout(() => URL.revokeObjectURL(zipUrl), 15000);
-    showToast(`${items.length}개 ZIP 저장 완료`, "success");
+    showToast(`${resolvedList.length}개 ZIP 저장 완료`, "success");
   } catch (_) {
-    showToast("압축 다운로드에 실패했습니다.", "error");
+    showToast("압축 저장 실패", "error");
   } finally {
     hideTransferBar();
   }
 }
 
 async function downloadSelectedItems(kind) {
-  const pool = kind === "media" ? state.mediaItems : state.fileItems;
+  const pool = kind === "media" ? getMediaItems() : getDocFileItems();
   const sel = kind === "media" ? state.selectedMediaIds : state.selectedFileIds;
-  const items = pool.filter(i => sel.has(i.id));
-  if (items.length === 0) return;
+  const targets = pool.filter(i => sel.has(i.id));
+  if (targets.length === 0) return;
 
-  // 1. 모바일 (iOS / Android): OS 공유 시트(navigator.share) 우선 → 불가 시 JSZip 폴백
-  if (IS_MOBILE) {
-    if (typeof navigator.share === "function" && typeof navigator.canShare === "function") {
-      try {
-        const files = items.map(it => new File([it.blob], it.name, { type: it.mime || "application/octet-stream" }));
-        if (navigator.canShare({ files })) {
-          await navigator.share({ files });
-          return;
-        }
-      } catch (err) {
-        if (err && err.name === "AbortError") return;
-      }
+  // PC Chrome/Edge는 사용자 제스처 컨텍스트 유지 위해 showDirectoryPicker를 먼저 호출
+  let dirHandle = null;
+  if (!IS_MOBILE && typeof window.showDirectoryPicker === "function") {
+    try {
+      dirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+      dirHandle = null;
     }
-    await downloadAsZipFallback(items);
+  }
+
+  // 선택된 파일 Blob 일괄 준비 (IndexedDB 우선 → 미캐시만 get_file)
+  const resolved = [];
+  for (let i = 0; i < targets.length; i++) {
+    const item = targets[i];
+    showTransferBar(`불러오는 중 · ${item.name}`, Math.round(((i + 0.5) / targets.length) * 100));
+    const entry = await ensureFileBlob(item);
+    if (entry && entry.blob) {
+      resolved.push({ item, blob: entry.blob, url: entry.url });
+    }
+  }
+  hideTransferBar();
+
+  if (resolved.length === 0) {
+    showToast("다운로드할 파일을 불러오지 못했습니다.", "error");
     return;
   }
 
-  // 2. PC (Chrome/Edge): File System Access API 폴더 직접 선택 → 일괄 저장
-  if (typeof window.showDirectoryPicker === "function") {
+  // 1. PC 폴더 지정 저장
+  if (dirHandle) {
     try {
-      const dirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
       const used = new Set();
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        const safeName = buildUniqueName(item.name, used);
-        showTransferBar(`폴더 저장 중 · ${safeName}`, Math.round(((i + 1) / items.length) * 100));
-        const fileHandle = await dirHandle.getFileHandle(safeName, { create: true });
-        const writable = await fileHandle.createWritable();
+      for (let i = 0; i < resolved.length; i++) {
+        const r = resolved[i];
+        const safeName = buildUniqueName(r.item.name, used);
+        showTransferBar(`폴더 저장 · ${safeName}`, Math.round(((i + 1) / resolved.length) * 100));
+        const fh = await dirHandle.getFileHandle(safeName, { create: true });
+        const writable = await fh.createWritable();
         try {
-          await writable.write(item.blob);
+          await writable.write(r.blob);
           await writable.close();
         } catch (writeErr) {
           try { await writable.abort(); } catch (_) {}
@@ -3881,7 +2865,7 @@ async function downloadSelectedItems(kind) {
         }
       }
       hideTransferBar();
-      showToast(`${items.length}개 파일 폴더 저장 완료`, "success");
+      showToast(`${resolved.length}개 폴더 저장 완료`, "success");
       return;
     } catch (err) {
       hideTransferBar();
@@ -3889,8 +2873,21 @@ async function downloadSelectedItems(kind) {
     }
   }
 
-  // 3. 미지원 PC 브라우저: JSZip 자동 폴백
-  await downloadAsZipFallback(items);
+  // 2. 모바일 OS 공유 시트 (navigator.share) → 불가 시 JSZip 폴백
+  if (IS_MOBILE && typeof navigator.share === "function" && typeof navigator.canShare === "function") {
+    try {
+      const files = resolved.map(r => new File([r.blob], r.item.name, { type: r.item.mimeType || "application/octet-stream" }));
+      if (navigator.canShare({ files })) {
+        await navigator.share({ files });
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+  }
+
+  // 3. JSZip 폴백
+  await downloadAsZipFallback(resolved);
 }
 
 // ---------------- 새 기기 QR 모달 ----------------
@@ -3926,7 +2923,7 @@ function closeQrModal() {
 async function copyAutoAuthLink() {
   const url = state.currentQrAuthUrl || buildAutoAuthUrl();
   const ok = await copyTextToClipboard(url);
-  if (ok) showToast("자동 로그인 링크가 복사되었습니다.", "success");
+  if (ok) showToast("자동 로그인 링크 복사됨", "success");
 }
 
 // ---------------- 반응형 3분할 ↔ 모바일 상단 탭 전환 ----------------
@@ -3943,7 +2940,7 @@ function applyResponsiveLayout() {
   if (isDesktop) {
     el.panelChat.classList.remove("hidden");
     el.panelChat.classList.add("flex");
-    el.panelRightWrap.classList.remove("hidden", "flex", "flex-col", "flex-1");
+    el.panelRightWrap.classList.remove("hidden", "flex", "flex-col", "flex-1", "h-full");
     el.panelRightWrap.classList.add("grid");
     el.panelMedia.classList.remove("hidden", "flex-1");
     el.panelMedia.classList.add("flex");
@@ -3952,12 +2949,11 @@ function applyResponsiveLayout() {
     return;
   }
 
-  // 모바일: 선택된 1개 탭만 전체 높이 표시
   if (state.mobileTab === "chat") {
     el.panelChat.classList.remove("hidden");
     el.panelChat.classList.add("flex", "h-full");
     el.panelRightWrap.classList.add("hidden");
-    el.panelRightWrap.classList.remove("grid", "flex", "flex-col", "flex-1");
+    el.panelRightWrap.classList.remove("grid", "flex", "flex-col", "flex-1", "h-full");
   } else {
     el.panelChat.classList.add("hidden");
     el.panelChat.classList.remove("flex", "h-full");
@@ -3977,7 +2973,7 @@ function applyResponsiveLayout() {
   }
 }
 
-// ---------------- 전역 이벤트 (Ctrl+V 캡처, 전체 Drag&Drop, ESC, 복귀 복구) ----------------
+// ---------------- 전역 이벤트 (Ctrl+V 캡처, 전체 Drag&Drop, ESC, 탭 복귀 즉시 동기화) ----------------
 window.addEventListener("resize", applyResponsiveLayout);
 
 document.addEventListener("click", (e) => {
@@ -4010,7 +3006,6 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// 전역 Ctrl+V 화면 캡처 / 파일 붙여넣기
 window.addEventListener("paste", (e) => {
   if (!state.authenticated) return;
   if (!el.memoPopupOverlay.classList.contains("hidden")) return;
@@ -4040,12 +3035,10 @@ window.addEventListener("paste", (e) => {
 
   if (pastedFiles.length > 0) {
     e.preventDefault();
-    enqueueFilesToSend(pastedFiles);
-    showToast(`붙여넣기 파일 ${pastedFiles.length}개 전송`, "success");
+    enqueueFilesToUpload(pastedFiles);
   }
 });
 
-// 전역 화면 어디든 Drag & Drop
 window.addEventListener("dragenter", (e) => {
   if (!state.authenticated) return;
   if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes("Files")) return;
@@ -4061,7 +3054,7 @@ window.addEventListener("dragover", (e) => {
   e.preventDefault();
 });
 
-window.addEventListener("dragleave", (e) => {
+window.addEventListener("dragleave", () => {
   if (!state.authenticated) return;
   state.dragCounter = Math.max(0, state.dragCounter - 1);
   if (state.dragCounter === 0) {
@@ -4077,130 +3070,70 @@ window.addEventListener("drop", (e) => {
   el.globalDropOverlay.classList.add("hidden");
   el.globalDropOverlay.classList.remove("flex");
   if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-    enqueueFilesToSend(e.dataTransfer.files);
+    enqueueFilesToUpload(e.dataTransfer.files);
   }
 });
 
-// 모바일 백그라운드 복귀 시 즉시 채널 복구
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) return;
-  const alive = state.clients.filter(c => c.connected).length;
-  if (alive === 0) {
-    ensureBrokerPoolAlive();
-    if (state.recoveryTimer) clearTimeout(state.recoveryTimer);
-    state.recoveryTimer = setTimeout(() => {
-      if (state.clients.filter(c => c.connected).length === 0) {
-        for (const entry of state.clients) {
-          try { entry.client.end(true); } catch (_) {}
-        }
-        state.clients = [];
-        state.brokerPoolStarted = false;
-        initBrokerPool();
-      }
-    }, 2800);
-  } else if (state.authenticated && state.roomTopic) {
-    syncBrokerRoomSubscriptions(state.sessionEpoch);
-    announcePresence();
+  if (!document.hidden && state.authenticated) {
+    syncNow(false);
   }
 });
 
-// 자동 로그인 링크(#auth=<pinSecret>) 해시 변경 즉시 검증 및 반영
-async function tryAutoAuthWithSecret(pinSecret) {
-  if (!isValidHex64(pinSecret)) return false;
-  const creds = await deriveCredentialsFromPinSecret(pinSecret.toLowerCase());
-  await waitForAuthCheckDone();
-
-  // 브로커에 공식 PIN이 있는데 URL의 PIN과 다르면 구버전 링크이므로 엄격 차단
-  if (state.remoteAuth && state.remoteAuth.pinHash !== creds.pinHash) {
-    removeAuthFromLocal();
-    if (state.authenticated) resetAuthenticatedSessionUI();
-    showLockScreen("PIN이 일치하지 않습니다");
-    showToast("변경된 최신 PIN으로 로그인해 주세요.", "warn");
-    return false;
+async function handleAutoAuthHash(pinHashFromUrl) {
+  if (!isValidHex64(pinHashFromUrl)) return;
+  const norm = pinHashFromUrl.toLowerCase();
+  try {
+    const res = await callApi({ action: "auth", pinHash: norm });
+    if (isAuthFailResponse(res) || res.ok === false) {
+      removeAuthFromLocal();
+      if (state.authenticated) resetSessionMemoryUI();
+      showLockScreen("PIN이 일치하지 않습니다");
+      return;
+    }
+    saveAuthToLocal(norm);
+    await enterAuthorizedHub(norm, res);
+    showToast("자동 로그인되었습니다.", "success");
+  } catch (_) {
+    // 네트워크 일시 오류 시 잠금 화면 표시
+    showLockScreen("서버에 연결할 수 없습니다");
   }
-
-  const ts = state.remoteAuth ? state.remoteAuth.updatedAt : Date.now();
-  if (state.authenticated && state.activePinHash !== creds.pinHash) {
-    publishByeSync();
-  }
-  saveAuthToLocal(creds, ts);
-  publishRetainedPinHash(creds.pinHash, ts);
-  await enterAuthorizedHub(creds);
-  return true;
 }
 
 window.addEventListener("hashchange", async () => {
-  const hashStr = window.location.hash || "";
-  const match = hashStr.match(/auth=([0-9a-fA-F]{64})/);
+  const match = (window.location.hash || "").match(/auth=([0-9a-fA-F]{64})/);
   if (!match || !isValidHex64(match[1])) return;
-  const nextSecret = match[1].toLowerCase();
+  const hashVal = match[1].toLowerCase();
   clearAuthHashFromUrl();
-  if (nextSecret === state.activePinSecret && state.authenticated) return;
-  const ok = await tryAutoAuthWithSecret(nextSecret);
-  if (ok) showToast("자동 로그인 링크로 연결되었습니다.", "success");
+  if (hashVal === state.pinHash && state.authenticated) return;
+  await handleAutoAuthHash(hashVal);
 });
 
-function clearAuthHashFromUrl() {
-  try {
-    window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
-  } catch (_) {
-    try { window.location.hash = ""; } catch (__) {}
-  }
-}
-
 window.addEventListener("pagehide", () => {
-  publishByeSync();
   revokeAllObjectUrls();
 });
 
-// ---------------- 부트스트랩 (localStorage 0초 즉시 자동 로그인 + 백그라운드 Retained 검증) ----------------
+// ---------------- 부트스트랩 (localStorage 0초 즉시 진입 + 백그라운드 sync) ----------------
 (async function bootstrap() {
-  clearLegacyAuthStorage();
+  clearLegacyAuthKeys();
 
-  // 페이지 로드 즉시 백그라운드 3중 MQTT 브로커 연결 & auth 토픽 구독 시작
-  startRetainedAuthCheckWindow();
-  initBrokerPool();
-
-  // 1. 새 기기 QR / 자동 로그인 링크(#auth=<pinSecret>) 검증 후 자동 입장
-  const hashStr = window.location.hash || "";
-  const match = hashStr.match(/auth=([0-9a-fA-F]{64})/);
+  // 1. 새 기기 QR / 자동 로그인 링크(#auth=<pinHash>)
+  const match = (window.location.hash || "").match(/auth=([0-9a-fA-F]{64})/);
   if (match && isValidHex64(match[1])) {
-    const secretFromUrl = match[1].toLowerCase();
+    const hashFromUrl = match[1].toLowerCase();
     clearAuthHashFromUrl();
-    await tryAutoAuthWithSecret(secretFromUrl);
+    await handleAutoAuthHash(hashFromUrl);
     return;
   }
 
-  // 2. localStorage에 저장된 인증 정보가 있으면 MQTT 대기 없이 0초 만에 즉시 메인 화면 진입
-  const saved = loadAuthFromLocal();
-  if (saved) {
-    showMainApp();
-    applyResponsiveLayout();
-    const creds = await deriveCredentialsFromPinSecret(saved.pinSecret, saved.keyJwk || null);
-    state.localAuthUpdatedAt = saved.updatedAt || Date.now();
-    await enterAuthorizedHub(creds, true);
-
-    // 백그라운드 retained 확인 완료 후:
-    // - 명시적으로 더 최신의 다른 pinHash가 있을 때만 잠금 전환
-    // - 브로커 미응답/지연/오프라인 시 절대 로그아웃 금지, 브로커에 없으면 자동 복구 발행
-    waitForAuthCheckDone().then(() => {
-      if (!state.authenticated || state.activePinHash !== creds.pinHash) return;
-      if (state.remoteAuth && state.remoteAuth.pinHash !== creds.pinHash) {
-        if (state.remoteAuth.updatedAt > state.localAuthUpdatedAt) {
-          forceLockDueToRemotePinChange();
-        } else if (state.connectedBrokerCount > 0) {
-          publishRetainedPinHash(creds.pinHash, state.localAuthUpdatedAt);
-        }
-      } else if (state.connectedBrokerCount > 0) {
-        const recoverTs = state.remoteAuth ? Math.max(state.remoteAuth.updatedAt, state.localAuthUpdatedAt) : state.localAuthUpdatedAt;
-        if (recoverTs > state.localAuthUpdatedAt) saveAuthToLocal(creds, recoverTs);
-        publishRetainedPinHash(creds.pinHash, recoverTs);
-      }
-    });
+  // 2. localStorage에 저장된 pinHash가 있으면 잠금 화면 없이 0초 만에 즉시 메인 진입
+  const savedHash = loadAuthFromLocal();
+  if (savedHash) {
+    await enterAuthorizedHub(savedHash, null);
     return;
   }
 
-  // 3. 미인증 기기 → 잠금 화면 표시
+  // 3. 미인증 기기 → 잠금 화면
   showLockScreen();
 })();
 </script>
