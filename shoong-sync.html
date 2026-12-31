@@ -254,8 +254,9 @@
     .header-left {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       min-width: 0;
+      position: relative;
     }
 
     .back-link {
@@ -320,7 +321,7 @@
     }
 
     .hdr-icon-btn {
-      width: 30px;
+      width: 44px;
       height: 30px;
       padding: 0;
       font-size: 14px;
@@ -330,6 +331,21 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .hdr-memo-btn {
+      width: 44px;
+      height: 30px;
+      padding: 0;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--bg);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     @keyframes spin {
@@ -343,7 +359,7 @@
     #memoDropdown {
       position: absolute;
       top: 36px;
-      right: 0;
+      left: 0;
       width: min(90vw, 340px);
       max-height: 360px;
       background: var(--panel);
@@ -1035,13 +1051,8 @@
         <a href="./index.html" class="back-link" title="대시보드">←</a>
         <span class="brand-name">슝-싱크</span>
         <span id="syncDot" class="sync-dot"></span>
-      </div>
-
-      <div class="header-right">
         <button type="button" id="refreshBtn" class="hdr-icon-btn" title="동기화">↻</button>
-        <button type="button" id="memoBtn" class="hdr-btn">메모</button>
-        <button type="button" id="pinChangeOpenBtn" class="hdr-btn">PIN 변경</button>
-        <button type="button" id="logoutBtn" class="hdr-btn btn-danger">로그아웃</button>
+        <button type="button" id="memoBtn" class="hdr-memo-btn">메모</button>
 
         <div id="memoDropdown" class="hidden">
           <div class="memo-drop-top">
@@ -1049,6 +1060,11 @@
           </div>
           <div id="memoList"></div>
         </div>
+      </div>
+
+      <div class="header-right">
+        <button type="button" id="pinChangeOpenBtn" class="hdr-btn">PIN 변경</button>
+        <button type="button" id="logoutBtn" class="hdr-btn btn-danger">로그아웃</button>
       </div>
     </header>
 
