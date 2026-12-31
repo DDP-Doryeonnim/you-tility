@@ -348,6 +348,50 @@
       flex-shrink: 0;
     }
 
+    .hdr-search-btn {
+      width: 44px;
+      height: 30px;
+      padding: 0;
+      font-size: 13px;
+      font-weight: 700;
+      background: var(--bg);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .hdr-search-btn.active {
+      border-color: var(--accent);
+      background: var(--accent-dim);
+      color: var(--accent);
+    }
+
+    @media (max-width: 520px) {
+      .top-header {
+        padding: 0 6px;
+        gap: 4px;
+      }
+      .header-left,
+      .header-right {
+        gap: 4px;
+      }
+      .back-link {
+        width: 28px;
+      }
+      .brand-name {
+        font-size: 13px;
+      }
+      .hdr-btn {
+        padding: 0 7px;
+        font-size: 11px;
+      }
+      .hdr-icon-btn,
+      .hdr-memo-btn,
+      .hdr-search-btn {
+        width: 36px;
+      }
+    }
+
     .refresh-glyph {
       display: inline-block;
       line-height: 1;
@@ -534,6 +578,69 @@
       }
     }
 
+    /* 채팅 상단 슬림 검색바 */
+    #chatSearchBar {
+      flex-shrink: 0;
+      padding: 6px 10px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    #chatSearchInput {
+      flex: 1;
+      min-width: 72px;
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 13px;
+      outline: none;
+    }
+    #chatSearchInput:focus {
+      border-color: var(--accent);
+    }
+    #chatSearchInput::placeholder {
+      color: var(--muted);
+    }
+
+    #chatSearchCount {
+      min-width: 38px;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .search-nav-btn {
+      width: 26px;
+      height: 28px;
+      padding: 0;
+      font-size: 11px;
+      font-weight: 800;
+      background: var(--bg);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .search-action-btn {
+      height: 28px;
+      padding: 0 8px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--bg);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
     /* 채팅 목록, 날짜 구분선 & 순수 본문 말풍선 */
     #chatMessages {
       flex: 1;
@@ -594,6 +701,18 @@
     .msg-bubble a {
       color: var(--accent);
       text-decoration: underline;
+    }
+    .msg-bubble mark.search-mark {
+      background: #FACC15;
+      color: #0B0F19;
+      padding: 0 2px;
+      border-radius: 3px;
+      font-weight: 700;
+    }
+    .msg-bubble.search-active {
+      border-color: #FACC15;
+      background: #1B253A;
+      box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.35);
     }
 
     /* 하단 채팅 입력바 */
@@ -1058,6 +1177,7 @@
         <span id="syncDot" class="sync-dot"></span>
         <button type="button" id="refreshBtn" class="hdr-icon-btn" title="동기화"><span class="refresh-glyph">↻</span></button>
         <button type="button" id="memoBtn" class="hdr-memo-btn">메모</button>
+        <button type="button" id="searchToggleBtn" class="hdr-search-btn" title="대화 검색">🔍</button>
 
         <div id="memoDropdown" class="hidden">
           <div class="memo-drop-top">
@@ -1082,6 +1202,14 @@
     <main class="workspace">
       <!-- 좌 55% 채팅 -->
       <section id="paneChat" class="pane-chat">
+        <div id="chatSearchBar" class="hidden">
+          <input id="chatSearchInput" type="text" placeholder="대화 검색" autocomplete="off" />
+          <span id="chatSearchCount">0/0</span>
+          <button type="button" id="chatSearchPrevBtn" class="search-nav-btn" title="이전" disabled>▲</button>
+          <button type="button" id="chatSearchNextBtn" class="search-nav-btn" title="다음" disabled>▼</button>
+          <button type="button" id="chatExportBtn" class="search-action-btn" title="전체 대화 내보내기">내보내기</button>
+          <button type="button" id="chatSearchCloseBtn" class="search-nav-btn" title="닫기">✕</button>
+        </div>
         <div id="chatMessages"></div>
         <div class="chat-bar">
           <button type="button" id="attachBtn" class="attach-btn">+</button>
@@ -1184,6 +1312,7 @@ const IDB_STORE_NAME = "blobs";
 // 20MB 이하: 기존 Base64 즉시 미리보기 / 20MB 초과: 구글 드라이브 직통 Resumable Upload (대용량 무제한급)
 const MAX_BASE64_SIZE = 20 * 1024 * 1024;
 const SYNC_INTERVAL_MS = 8000;
+const CHAT_PAGE_SIZE = 50;
 
 const IS_MOBILE_DEVICE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -1229,7 +1358,15 @@ const app = {
   editingMemoCreatedAt: null,
   previewFileId: null,
   dragDepth: 0,
-  progressToastEl: null
+  progressToastEl: null,
+
+  // 무한 스크롤 & 전체 문자 검색 상태
+  chatVisibleCount: CHAT_PAGE_SIZE,
+  isLoadingMoreChat: false,
+  searchOpen: false,
+  searchQuery: "",
+  searchMatchIds: [],
+  searchIndex: -1
 };
 
 const dom = {
@@ -1246,6 +1383,7 @@ const dom = {
   syncDot: document.getElementById("syncDot"),
   refreshBtn: document.getElementById("refreshBtn"),
   memoBtn: document.getElementById("memoBtn"),
+  searchToggleBtn: document.getElementById("searchToggleBtn"),
   pinChangeOpenBtn: document.getElementById("pinChangeOpenBtn"),
   logoutBtn: document.getElementById("logoutBtn"),
 
@@ -1257,6 +1395,14 @@ const dom = {
   paneRight: document.getElementById("paneRight"),
   paneMedia: document.getElementById("paneMedia"),
   paneFiles: document.getElementById("paneFiles"),
+
+  chatSearchBar: document.getElementById("chatSearchBar"),
+  chatSearchInput: document.getElementById("chatSearchInput"),
+  chatSearchCount: document.getElementById("chatSearchCount"),
+  chatSearchPrevBtn: document.getElementById("chatSearchPrevBtn"),
+  chatSearchNextBtn: document.getElementById("chatSearchNextBtn"),
+  chatExportBtn: document.getElementById("chatExportBtn"),
+  chatSearchCloseBtn: document.getElementById("chatSearchCloseBtn"),
 
   chatMessages: document.getElementById("chatMessages"),
   attachBtn: document.getElementById("attachBtn"),
@@ -1482,22 +1628,43 @@ function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
-function formatSafeMessageHtml(rawText) {
+function escapeAndHighlightText(str, query) {
+  const s = String(str ?? "");
+  const q = String(query || "").trim();
+  if (!q) return escapeHtml(s);
+  const lower = s.toLowerCase();
+  const qLower = q.toLowerCase();
+  const qLen = qLower.length;
+  let out = "";
+  let pos = 0;
+  let idx = lower.indexOf(qLower, pos);
+  while (idx !== -1) {
+    if (idx > pos) out += escapeHtml(s.slice(pos, idx));
+    out += `<mark class="search-mark">${escapeHtml(s.slice(idx, idx + qLen))}</mark>`;
+    pos = idx + qLen;
+    idx = lower.indexOf(qLower, pos);
+  }
+  if (pos < s.length) out += escapeHtml(s.slice(pos));
+  return out;
+}
+
+function formatSafeMessageHtml(rawText, highlightQuery = "") {
   const text = String(rawText ?? "");
   const urlRegex = /https?:\/\/[^\s<>"'`]+/gi;
   let out = "";
   let last = 0;
   let match;
   while ((match = urlRegex.exec(text)) !== null) {
-    out += escapeHtml(text.slice(last, match.index));
+    out += escapeAndHighlightText(text.slice(last, match.index), highlightQuery);
     const full = match[0];
     const cleanUrl = full.replace(/[.,!?;:)\]}]+$/g, "");
     const tail = full.slice(cleanUrl.length);
-    const safeUrl = escapeHtml(cleanUrl);
-    out += `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${safeUrl}</a>${escapeHtml(tail)}`;
+    const safeHref = escapeHtml(cleanUrl);
+    const labelHtml = escapeAndHighlightText(cleanUrl, highlightQuery);
+    out += `<a href="${safeHref}" target="_blank" rel="noopener noreferrer">${labelHtml}</a>${escapeAndHighlightText(tail, highlightQuery)}`;
     last = urlRegex.lastIndex;
   }
-  out += escapeHtml(text.slice(last));
+  out += escapeAndHighlightText(text.slice(last), highlightQuery);
   return out;
 }
 
@@ -1550,14 +1717,22 @@ function base64ToBlob(base64, mimeType) {
 // ---------------- 로컬 저장소 (shoong_v2_pinHash, shoong_v2_state) ----------------
 function saveLocalState() {
   if (!app.pinHash) return;
-  try {
-    localStorage.setItem(STORAGE_STATE_KEY, JSON.stringify({
-      rev: app.rev,
-      messages: app.messages.slice(-500),
-      memos: app.memos,
-      files: app.files
-    }));
-  } catch (_) {}
+  let msgs = app.messages;
+  while (true) {
+    try {
+      localStorage.setItem(STORAGE_STATE_KEY, JSON.stringify({
+        rev: app.rev,
+        messages: msgs,
+        memos: app.memos,
+        files: app.files
+      }));
+      return;
+    } catch (_) {
+      if (msgs.length === 0) return;
+      const nextLen = msgs.length <= 20 ? 0 : Math.floor(msgs.length * 0.6);
+      msgs = nextLen === 0 ? [] : msgs.slice(-nextLen);
+    }
+  }
 }
 
 function loadLocalState() {
@@ -1808,6 +1983,9 @@ function resetRuntimeData() {
   app.thumbQueue = [];
   app.blobFetches.clear();
   app.needsFollowUpSync = false;
+  app.chatVisibleCount = CHAT_PAGE_SIZE;
+  app.isLoadingMoreChat = false;
+  closeChatSearch(false);
   closeMemoModal();
   closePinModal();
   closePreviewModal();
@@ -2075,6 +2253,9 @@ function applyServerState(srvState, fallbackRev) {
     app.files = Array.from(map.values()).sort((a, b) => b.createdAt - a.createdAt);
   }
 
+  if (app.searchQuery) {
+    recomputeSearchMatches(false);
+  }
   saveLocalState();
   renderAll();
 }
@@ -2128,6 +2309,7 @@ function sendMessage() {
   app.mutationSeq++;
   app.pendingAdds.messages.set(message.id, message);
   app.messages.push(message);
+  if (app.searchQuery) recomputeSearchMatches(false);
   saveLocalState();
   renderMessages(true);
   if (!IS_MOBILE_DEVICE) dom.chatInput.focus();
@@ -2146,15 +2328,28 @@ function sendMessage() {
   });
 }
 
-function renderMessages(scrollToEnd = false) {
-  const nearBottom = scrollToEnd ||
-    (dom.chatMessages.scrollHeight - dom.chatMessages.scrollTop - dom.chatMessages.clientHeight < 80);
+function renderMessages(scrollToEnd = false, options = {}) {
+  const preserveScroll = Boolean(options && options.preserveScroll);
+  const nearBottom = !preserveScroll && (
+    scrollToEnd ||
+    (dom.chatMessages.scrollHeight - dom.chatMessages.scrollTop - dom.chatMessages.clientHeight < 80)
+  );
+
+  const total = app.messages.length;
+  const visibleCount = Math.min(total, Math.max(CHAT_PAGE_SIZE, app.chatVisibleCount));
+  const startIdx = Math.max(0, total - visibleCount);
+  const slice = app.messages.slice(startIdx);
+
+  const query = app.searchOpen ? app.searchQuery : "";
+  const activeMatchId = (app.searchOpen && app.searchIndex >= 0 && app.searchIndex < app.searchMatchIds.length)
+    ? app.searchMatchIds[app.searchIndex]
+    : "";
 
   dom.chatMessages.innerHTML = "";
   const frag = document.createDocumentFragment();
   let lastDateKey = "";
 
-  for (const m of app.messages) {
+  for (const m of slice) {
     const dk = getDateKey(m.createdAt);
     if (dk !== lastDateKey) {
       lastDateKey = dk;
@@ -2168,10 +2363,11 @@ function renderMessages(scrollToEnd = false) {
 
     const row = document.createElement("div");
     row.className = "msg-row";
+    row.setAttribute("data-msg-id", m.id);
 
     const bubble = document.createElement("div");
-    bubble.className = "msg-bubble";
-    bubble.innerHTML = formatSafeMessageHtml(m.text);
+    bubble.className = "msg-bubble" + (activeMatchId && m.id === activeMatchId ? " search-active" : "");
+    bubble.innerHTML = formatSafeMessageHtml(m.text, query);
 
     bindBubbleContext(bubble, m.id);
     row.appendChild(bubble);
@@ -2183,6 +2379,184 @@ function renderMessages(scrollToEnd = false) {
     dom.chatMessages.scrollTop = dom.chatMessages.scrollHeight;
   }
 }
+
+function loadMoreOlderMessages() {
+  if (app.isLoadingMoreChat) return;
+  if (app.chatVisibleCount >= app.messages.length) return;
+  app.isLoadingMoreChat = true;
+  const prevHeight = dom.chatMessages.scrollHeight;
+  const prevTop = dom.chatMessages.scrollTop;
+  app.chatVisibleCount = Math.min(app.messages.length, app.chatVisibleCount + CHAT_PAGE_SIZE);
+  renderMessages(false, { preserveScroll: true });
+  const nextHeight = dom.chatMessages.scrollHeight;
+  dom.chatMessages.scrollTop = prevTop + (nextHeight - prevHeight);
+  app.isLoadingMoreChat = false;
+}
+
+dom.chatMessages.addEventListener("scroll", () => {
+  if (app.isLoadingMoreChat) return;
+  if (dom.chatMessages.scrollTop <= 40 && app.chatVisibleCount < app.messages.length) {
+    loadMoreOlderMessages();
+  }
+}, { passive: true });
+
+// ---------------- 전체 문자 검색 (▲/▼ 점프 + 형광펜) & 전체 대화 내보내기 (.txt) ----------------
+function updateSearchUi() {
+  const total = app.searchMatchIds.length;
+  const current = total > 0 && app.searchIndex >= 0 ? app.searchIndex + 1 : 0;
+  dom.chatSearchCount.textContent = `${current}/${total}`;
+  dom.chatSearchPrevBtn.disabled = total === 0;
+  dom.chatSearchNextBtn.disabled = total === 0;
+}
+
+function jumpToCurrentSearchMatch() {
+  if (app.searchIndex < 0 || app.searchIndex >= app.searchMatchIds.length) return;
+  const targetId = app.searchMatchIds[app.searchIndex];
+  const targetIdx = app.messages.findIndex(m => m.id === targetId);
+  if (targetIdx < 0) return;
+
+  const startIdx = Math.max(0, app.messages.length - app.chatVisibleCount);
+  if (targetIdx < startIdx) {
+    const needed = app.messages.length - targetIdx;
+    app.chatVisibleCount = Math.min(app.messages.length, Math.max(app.chatVisibleCount, needed + 10));
+  }
+
+  renderMessages(false, { preserveScroll: true });
+  const escapedId = (typeof CSS !== "undefined" && typeof CSS.escape === "function")
+    ? CSS.escape(targetId)
+    : String(targetId).replace(/"/g, '\\"');
+  const row = dom.chatMessages.querySelector(`[data-msg-id="${escapedId}"]`);
+  if (row && typeof row.scrollIntoView === "function") {
+    row.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+}
+
+function recomputeSearchMatches(autoJump = true) {
+  const q = dom.chatSearchInput.value.trim();
+  app.searchQuery = q;
+
+  if (!q) {
+    app.searchMatchIds = [];
+    app.searchIndex = -1;
+    updateSearchUi();
+    if (autoJump) renderMessages(false, { preserveScroll: true });
+    return;
+  }
+
+  const prevActiveId = (app.searchIndex >= 0 && app.searchIndex < app.searchMatchIds.length)
+    ? app.searchMatchIds[app.searchIndex]
+    : "";
+  const qLower = q.toLowerCase();
+  const matches = [];
+  for (const m of app.messages) {
+    if (String(m.text ?? "").toLowerCase().includes(qLower)) {
+      matches.push(m.id);
+    }
+  }
+  app.searchMatchIds = matches;
+
+  if (matches.length === 0) {
+    app.searchIndex = -1;
+  } else if (!autoJump && prevActiveId && matches.includes(prevActiveId)) {
+    app.searchIndex = matches.indexOf(prevActiveId);
+  } else {
+    app.searchIndex = matches.length - 1;
+  }
+
+  updateSearchUi();
+  if (autoJump) {
+    if (app.searchIndex >= 0) jumpToCurrentSearchMatch();
+    else renderMessages(false, { preserveScroll: true });
+  }
+}
+
+function moveSearchMatch(delta) {
+  const total = app.searchMatchIds.length;
+  if (total === 0) return;
+  app.searchIndex = (app.searchIndex + delta + total) % total;
+  updateSearchUi();
+  jumpToCurrentSearchMatch();
+}
+
+function openChatSearch() {
+  if (window.innerWidth < 900 && app.activeTab !== "chat") {
+    app.activeTab = "chat";
+    document.querySelectorAll(".mob-tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === "chat"));
+    updateResponsiveTabs();
+  }
+  app.searchOpen = true;
+  dom.chatSearchBar.classList.remove("hidden");
+  dom.searchToggleBtn.classList.add("active");
+  updateSearchUi();
+  setTimeout(() => dom.chatSearchInput.focus(), 20);
+}
+
+function closeChatSearch(shouldRender = true) {
+  const wasActive = app.searchOpen || Boolean(app.searchQuery);
+  app.searchOpen = false;
+  app.searchQuery = "";
+  app.searchMatchIds = [];
+  app.searchIndex = -1;
+  dom.chatSearchInput.value = "";
+  dom.chatSearchBar.classList.add("hidden");
+  dom.searchToggleBtn.classList.remove("active");
+  updateSearchUi();
+  if (shouldRender && wasActive) {
+    renderMessages(false, { preserveScroll: true });
+  }
+}
+
+function exportAllChatToTxt() {
+  if (!app.messages.length) {
+    showToast("내보낼 대화가 없습니다.");
+    return;
+  }
+  const lines = [];
+  let lastDateKey = "";
+  for (const m of app.messages) {
+    const dk = getDateKey(m.createdAt);
+    if (dk !== lastDateKey) {
+      if (lines.length > 0) lines.push("");
+      lastDateKey = dk;
+      lines.push(`=== ${formatChatDateDivider(m.createdAt)} ===`);
+    }
+    const d = toSafeDate(m.createdAt);
+    const hhmm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    lines.push(`[${hhmm}] ${String(m.text ?? "")}`);
+  }
+  const today = new Date();
+  const ymd = `${today.getFullYear()}${pad2(today.getMonth() + 1)}${pad2(today.getDate())}`;
+  const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  saveBlobToDisk(url, `shoong-chat-${ymd}.txt`);
+  setTimeout(() => {
+    try { URL.revokeObjectURL(url); } catch (_) {}
+  }, 5000);
+  showToast(`전체 대화 ${app.messages.length}건 내보내기 완료`);
+}
+
+dom.searchToggleBtn.addEventListener("click", () => {
+  if (app.searchOpen) closeChatSearch(true);
+  else openChatSearch();
+});
+
+dom.chatSearchInput.addEventListener("input", () => {
+  recomputeSearchMatches(true);
+});
+
+dom.chatSearchInput.addEventListener("keydown", (e) => {
+  if (e.isComposing || e.keyCode === 229) return;
+  if (e.key === "Enter") {
+    e.preventDefault();
+    if (app.searchMatchIds.length === 0) return;
+    moveSearchMatch(e.shiftKey ? 1 : -1);
+  }
+});
+
+dom.chatSearchPrevBtn.addEventListener("click", () => moveSearchMatch(-1));
+dom.chatSearchNextBtn.addEventListener("click", () => moveSearchMatch(1));
+dom.chatExportBtn.addEventListener("click", exportAllChatToTxt);
+dom.chatSearchCloseBtn.addEventListener("click", () => closeChatSearch(true));
 
 function bindBubbleContext(el, msgId) {
   el.addEventListener("contextmenu", (e) => {
@@ -2263,6 +2637,7 @@ dom.ctxDeleteBtn.addEventListener("click", () => {
   app.pendingAdds.messages.delete(id);
   app.pendingDeletes.messages.add(id);
   app.messages = app.messages.filter(m => m.id !== id);
+  if (app.searchQuery) recomputeSearchMatches(false);
   saveLocalState();
   renderMessages(false);
 
@@ -3104,6 +3479,7 @@ document.addEventListener("keydown", (e) => {
     if (!dom.previewOverlay.classList.contains("hidden")) closePreviewModal();
     else if (!dom.memoModalOverlay.classList.contains("hidden")) closeMemoModal();
     else if (!dom.pinModalOverlay.classList.contains("hidden")) closePinModal();
+    else if (app.searchOpen) closeChatSearch(true);
   }
 });
 
