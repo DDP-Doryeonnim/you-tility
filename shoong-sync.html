@@ -87,7 +87,7 @@
       flex-direction: column;
       align-items: center;
       gap: 6px;
-      width: min(92vw, 420px);
+      width: min(92vw, 440px);
       pointer-events: none;
     }
 
@@ -106,6 +106,35 @@
     .toast.error {
       border-color: var(--danger);
       color: #FECDD3;
+    }
+
+    .toast-progress {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      text-align: left;
+    }
+    .toast-progress-text {
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .toast-progress-track {
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+    .toast-progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: var(--accent);
+      transition: width 0.12s linear;
     }
 
     /* 잠금 화면 */
@@ -315,8 +344,8 @@
       position: absolute;
       top: 36px;
       right: 0;
-      width: min(86vw, 270px);
-      max-height: 340px;
+      width: min(90vw, 340px);
+      max-height: 360px;
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -357,15 +386,35 @@
       background: transparent;
       padding: 10px 12px;
       text-align: left;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .memo-row:hover {
+      background: var(--accent-dim);
+    }
+    .memo-row:hover .memo-row-title {
+      color: var(--accent);
+    }
+
+    .memo-row-title {
+      flex: 1;
+      min-width: 0;
       font-size: 13px;
       font-weight: 600;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .memo-row:hover {
-      background: var(--accent-dim);
-      color: var(--accent);
+
+    .memo-row-date {
+      flex-shrink: 0;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
     }
 
     /* 모바일 상단 3탭 (900px 미만) */
@@ -464,7 +513,7 @@
       }
     }
 
-    /* 채팅 목록 & 순수 본문 말풍선 */
+    /* 채팅 목록, 날짜 구분선 & 순수 본문 말풍선 */
     #chatMessages {
       flex: 1;
       min-height: 0;
@@ -473,6 +522,35 @@
       display: flex;
       flex-direction: column;
       gap: 8px;
+    }
+
+    .date-divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 10px 0 4px;
+      user-select: none;
+    }
+    .date-divider:first-child {
+      margin-top: 2px;
+    }
+    .date-divider::before,
+    .date-divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+    .date-divider span {
+      padding: 3px 11px;
+      border-radius: 999px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
     }
 
     .msg-row {
@@ -622,12 +700,22 @@
       width: 100%;
       height: 100%;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
+      gap: 4px;
+      padding: 6px;
       font-size: 11px;
       font-weight: 800;
       color: var(--muted);
       text-transform: uppercase;
+      text-align: center;
+    }
+    .media-thumb-size {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--accent);
+      text-transform: none;
     }
     .media-thumb img,
     .media-thumb video {
@@ -705,6 +793,7 @@
       color: var(--muted);
       font-size: 11px;
       flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
     }
 
     /* 컨텍스트 메뉴 */
@@ -754,7 +843,7 @@
       padding: 14px;
     }
 
-    /* 메모 팝업 (resize: both, 제목 1줄 + 본문 + [저장]/[삭제]만 배치) */
+    /* 메모 팝업 (resize: both, 제목 + 상세 날짜 + 본문 + [저장]/[삭제]) */
     .memo-modal {
       width: min(92vw, 760px);
       height: min(80vh, 600px);
@@ -788,6 +877,18 @@
     }
     #memoTitleInput:focus {
       border-color: var(--accent);
+    }
+
+    .memo-date-detail {
+      flex-shrink: 0;
+      padding: 0 4px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 12px;
     }
 
     #memoContentInput {
@@ -894,6 +995,11 @@
       max-width: 100%;
       max-height: 100%;
       object-fit: contain;
+    }
+    #previewStage iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
     }
 
     /* 드래그앤드롭 하이라이트 */
@@ -1004,10 +1110,11 @@
     <button type="button" id="ctxDeleteBtn" class="ctx-item danger">삭제</button>
   </div>
 
-  <!-- 메모 편집 팝업 (제목 1줄 + 본문 + [저장] / [삭제]만 배치) -->
+  <!-- 메모 편집 팝업 -->
   <div id="memoModalOverlay" class="overlay hidden">
     <div id="memoModalBox" class="memo-modal">
       <input id="memoTitleInput" type="text" maxlength="120" placeholder="제목" />
+      <div id="memoDateDetail" class="memo-date-detail"></div>
       <textarea id="memoContentInput" placeholder="내용"></textarea>
       <div class="memo-btns">
         <button type="button" id="memoDeleteBtn" class="modal-btn btn-danger">삭제</button>
@@ -1053,11 +1160,14 @@ const STORAGE_STATE_KEY = "shoong_v2_state";
 const IDB_DB_NAME = "shoong_v2_files";
 const IDB_STORE_NAME = "blobs";
 
-const MAX_FILE_SIZE = 25 * 1024 * 1024;
+// 20MB 이하: 기존 Base64 즉시 미리보기 / 20MB 초과: 구글 드라이브 직통 Resumable Upload (대용량 무제한급)
+const MAX_BASE64_SIZE = 20 * 1024 * 1024;
 const SYNC_INTERVAL_MS = 8000;
 
 const IS_MOBILE_DEVICE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 
 const app = {
   pinHash: "",
@@ -1066,7 +1176,6 @@ const app = {
   memos: [],
   files: [],
 
-  // 낙관적 UI 증발 방지용 추적 구조
   pendingAdds: {
     messages: new Map(),
     memos: new Map(),
@@ -1084,7 +1193,6 @@ const app = {
   syncTimer: null,
   epoch: 0,
 
-  // driveId -> { blob, url }
   memoryBlobs: new Map(),
   blobFetches: new Map(),
   thumbQueue: [],
@@ -1097,8 +1205,10 @@ const app = {
   ctxMsgId: "",
   ctxOpenedAt: 0,
   editingMemoId: null,
+  editingMemoCreatedAt: null,
   previewFileId: null,
-  dragDepth: 0
+  dragDepth: 0,
+  progressToastEl: null
 };
 
 const dom = {
@@ -1150,6 +1260,7 @@ const dom = {
 
   memoModalOverlay: document.getElementById("memoModalOverlay"),
   memoTitleInput: document.getElementById("memoTitleInput"),
+  memoDateDetail: document.getElementById("memoDateDetail"),
   memoContentInput: document.getElementById("memoContentInput"),
   memoDeleteBtn: document.getElementById("memoDeleteBtn"),
   memoSaveBtn: document.getElementById("memoSaveBtn"),
@@ -1221,9 +1332,42 @@ function sha256Hex(input) {
   return H.map(v => v.toString(16).padStart(8, "0")).join("");
 }
 
-// ---------------- 유틸리티 ----------------
+// ---------------- 유틸리티 & 날짜 포맷 ----------------
 function makeId(prefix) {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function pad2(n) {
+  return String(n).padStart(2, "0");
+}
+
+function toSafeDate(ts) {
+  const n = Number(ts);
+  const d = new Date(Number.isFinite(n) && n > 0 ? n : Date.now());
+  return Number.isNaN(d.getTime()) ? new Date() : d;
+}
+
+// 채팅창 날짜 구분선 키 및 라벨: 2026년 12월 31일 (목)
+function getDateKey(ts) {
+  const d = toSafeDate(ts);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+function formatChatDateDivider(ts) {
+  const d = toSafeDate(ts);
+  return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEKDAYS[d.getDay()]})`;
+}
+
+// 메모 리스트 날짜: MM/DD - HH24:MI
+function formatMemoListDate(ts) {
+  const d = toSafeDate(ts);
+  return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} - ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+// 메모 팝업 상세 날짜: YYYY-MM-DD (요일) HH24:MI:SS
+function formatMemoDetailDate(ts) {
+  const d = toSafeDate(ts);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} (${WEEKDAYS[d.getDay()]}) ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
 }
 
 function showToast(msg, isError = false) {
@@ -1231,7 +1375,35 @@ function showToast(msg, isError = false) {
   item.className = isError ? "toast error" : "toast";
   item.textContent = msg;
   dom.toastBox.appendChild(item);
-  setTimeout(() => item.remove(), isError ? 3200 : 2100);
+  setTimeout(() => item.remove(), isError ? 3600 : 2200);
+}
+
+function updateProgressToast(text, percent) {
+  if (!app.progressToastEl) {
+    const el = document.createElement("div");
+    el.className = "toast toast-progress";
+    const label = document.createElement("div");
+    label.className = "toast-progress-text";
+    const track = document.createElement("div");
+    track.className = "toast-progress-track";
+    const fill = document.createElement("div");
+    fill.className = "toast-progress-fill";
+    track.appendChild(fill);
+    el.appendChild(label);
+    el.appendChild(track);
+    dom.toastBox.appendChild(el);
+    app.progressToastEl = { el, label, fill };
+  }
+  app.progressToastEl.label.textContent = text;
+  const pct = Math.max(0, Math.min(100, Number(percent) || 0));
+  app.progressToastEl.fill.style.width = `${pct}%`;
+}
+
+function clearProgressToast() {
+  if (app.progressToastEl) {
+    try { app.progressToastEl.el.remove(); } catch (_) {}
+    app.progressToastEl = null;
+  }
 }
 
 function setIndicator(status) {
@@ -1243,7 +1415,20 @@ function formatSize(bytes) {
   const n = Number(bytes) || 0;
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function isLargeFileItem(item) {
+  return (Number(item && item.size) || 0) > MAX_BASE64_SIZE;
+}
+
+function getDrivePreviewUrl(driveId) {
+  return `https://drive.google.com/file/d/${encodeURIComponent(driveId)}/preview`;
+}
+
+function getDriveDownloadUrl(driveId) {
+  return `https://drive.google.com/uc?export=download&id=${encodeURIComponent(driveId)}`;
 }
 
 function getExt(name, mime) {
@@ -1569,6 +1754,7 @@ async function apiCall(payload, options = {}) {
 // ---------------- 인증 · 자동 로그인 · PIN 변경 · 로그아웃 ----------------
 function openLockView(showErr = false) {
   stopAutoSync();
+  clearProgressToast();
   dom.appScreen.classList.add("hidden");
   dom.lockScreen.classList.remove("hidden");
   dom.pinInput.value = "";
@@ -1584,6 +1770,7 @@ function openMainView() {
 
 function resetRuntimeData() {
   clearMemoryBlobs();
+  clearProgressToast();
   app.pinHash = "";
   app.rev = -1;
   app.messages = [];
@@ -1730,7 +1917,7 @@ dom.logoutBtn.addEventListener("click", () => {
   openLockView(false);
 });
 
-// ---------------- 동기화 엔진 (8초 폴링 + LockService 병목 방지 + ID 안전 병합) ----------------
+// ---------------- 동기화 엔진 ----------------
 function startAutoSync() {
   stopAutoSync();
   app.syncTimer = setInterval(() => {
@@ -1765,7 +1952,6 @@ async function syncWithServer(forceFull = false, isManual = false) {
   if (currentEpoch !== app.epoch || !app.pinHash) return;
   if (!res || res.ok === false) return;
 
-  // sync 도중 로컬 변경이 일어났으면 구버전 덮어쓰기 방지 후 재동기화 예약
   if (seqBefore !== app.mutationSeq) {
     app.needsFollowUpSync = true;
     return;
@@ -1808,18 +1994,21 @@ function applyServerState(srvState, fallbackRev) {
     app.messages = Array.from(map.values()).sort((a, b) => a.createdAt - b.createdAt);
   }
 
-  // 2. 메모 ID 기준 병합
+  // 2. 메모 ID 기준 병합 (createdAt 보존)
   if (Array.isArray(srvState.memos)) {
     const map = new Map();
     for (const m of srvState.memos) {
       if (!m || m.id === undefined) continue;
       const id = String(m.id);
       if (app.pendingDeletes.memos.has(id)) continue;
+      const updatedAt = Number(m.updatedAt) || Date.now();
+      const createdAt = Number(m.createdAt) || updatedAt;
       const srvMemo = {
         id,
         title: String(m.title || "제목 없음"),
         content: String(m.content ?? ""),
-        updatedAt: Number(m.updatedAt) || Date.now()
+        createdAt,
+        updatedAt
       };
       const pending = app.pendingAdds.memos.get(id);
       if (pending && pending.updatedAt > srvMemo.updatedAt) {
@@ -1879,7 +2068,7 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
-// ---------------- 1) 채팅 ----------------
+// ---------------- 1) 채팅 (날짜 구분선 포함) ----------------
 function resizeChatTextarea() {
   dom.chatInput.style.height = "auto";
   dom.chatInput.style.height = Math.min(120, Math.max(38, dom.chatInput.scrollHeight)) + "px";
@@ -1942,8 +2131,20 @@ function renderMessages(scrollToEnd = false) {
 
   dom.chatMessages.innerHTML = "";
   const frag = document.createDocumentFragment();
+  let lastDateKey = "";
 
   for (const m of app.messages) {
+    const dk = getDateKey(m.createdAt);
+    if (dk !== lastDateKey) {
+      lastDateKey = dk;
+      const divider = document.createElement("div");
+      divider.className = "date-divider";
+      const badge = document.createElement("span");
+      badge.textContent = formatChatDateDivider(m.createdAt);
+      divider.appendChild(badge);
+      frag.appendChild(divider);
+    }
+
     const row = document.createElement("div");
     row.className = "msg-row";
 
@@ -2022,11 +2223,13 @@ dom.ctxMemoBtn.addEventListener("click", () => {
   closeCtxMenu();
   if (!msg) return;
   const firstLine = (msg.text.split(/\r?\n/).find(l => l.trim()) || "메모").trim().slice(0, 60);
+  const now = Date.now();
   persistMemo({
     id: makeId("memo"),
     title: firstLine,
     content: msg.text,
-    updatedAt: Date.now()
+    createdAt: now,
+    updatedAt: now
   });
 });
 
@@ -2057,7 +2260,7 @@ dom.ctxDeleteBtn.addEventListener("click", () => {
   });
 });
 
-// ---------------- 2) 메모장 ----------------
+// ---------------- 2) 메모장 (원클릭 오픈 · 리스트 MM/DD - HH24:MI · 팝업 상세 날짜) ----------------
 dom.memoBtn.addEventListener("click", (e) => {
   e.stopPropagation();
   dom.memoDropdown.classList.toggle("hidden");
@@ -2075,31 +2278,55 @@ function renderMemoList() {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "memo-row";
-    btn.textContent = memo.title || "제목 없음";
-    btn.addEventListener("dblclick", () => {
+
+    const titleEl = document.createElement("span");
+    titleEl.className = "memo-row-title";
+    titleEl.textContent = memo.title || "제목 없음";
+
+    const dateEl = document.createElement("span");
+    dateEl.className = "memo-row-date";
+    dateEl.textContent = formatMemoListDate(memo.updatedAt || memo.createdAt);
+
+    btn.appendChild(titleEl);
+    btn.appendChild(dateEl);
+
+    // PC·모바일 공통 원클릭 오픈
+    btn.addEventListener("click", () => {
       dom.memoDropdown.classList.add("hidden");
       openMemoModal(memo);
     });
-    btn.addEventListener("pointerup", (ev) => {
-      if (ev.pointerType === "touch" || ev.pointerType === "pen") {
-        dom.memoDropdown.classList.add("hidden");
-        openMemoModal(memo);
-      }
-    });
-    if (IS_MOBILE_DEVICE && typeof window.PointerEvent === "undefined") {
-      btn.addEventListener("click", () => {
-        dom.memoDropdown.classList.add("hidden");
-        openMemoModal(memo);
-      });
-    }
+
     dom.memoList.appendChild(btn);
   }
 }
 
 function openMemoModal(memo) {
   app.editingMemoId = memo ? memo.id : null;
+  app.editingMemoCreatedAt = memo ? (Number(memo.createdAt) || Number(memo.updatedAt) || Date.now()) : null;
+
   dom.memoTitleInput.value = memo ? memo.title : "";
   dom.memoContentInput.value = memo ? memo.content : "";
+
+  dom.memoDateDetail.innerHTML = "";
+  if (memo) {
+    const createdTs = Number(memo.createdAt) || Number(memo.updatedAt) || Date.now();
+    const updatedTs = Number(memo.updatedAt) || createdTs;
+
+    const cSpan = document.createElement("span");
+    cSpan.textContent = `작성: ${formatMemoDetailDate(createdTs)}`;
+    dom.memoDateDetail.appendChild(cSpan);
+
+    if (Math.abs(updatedTs - createdTs) >= 1000) {
+      const uSpan = document.createElement("span");
+      uSpan.textContent = `수정: ${formatMemoDetailDate(updatedTs)}`;
+      dom.memoDateDetail.appendChild(uSpan);
+    }
+  } else {
+    const nSpan = document.createElement("span");
+    nSpan.textContent = `작성: ${formatMemoDetailDate(Date.now())}`;
+    dom.memoDateDetail.appendChild(nSpan);
+  }
+
   dom.memoDeleteBtn.classList.toggle("hidden", !memo);
   dom.memoModalOverlay.classList.remove("hidden");
   setTimeout(() => (memo ? dom.memoContentInput : dom.memoTitleInput).focus(), 30);
@@ -2108,6 +2335,7 @@ function openMemoModal(memo) {
 function closeMemoModal() {
   dom.memoModalOverlay.classList.add("hidden");
   app.editingMemoId = null;
+  app.editingMemoCreatedAt = null;
 }
 
 dom.memoModalOverlay.addEventListener("click", (e) => {
@@ -2146,9 +2374,11 @@ dom.memoSaveBtn.addEventListener("click", () => {
   if (!title) {
     title = (content.split(/\r?\n/).find(l => l.trim()) || "제목 없음").trim().slice(0, 60);
   }
+  const now = Date.now();
   const id = app.editingMemoId || makeId("memo");
+  const createdAt = app.editingMemoCreatedAt || now;
   closeMemoModal();
-  persistMemo({ id, title, content, updatedAt: Date.now() });
+  persistMemo({ id, title, content, createdAt, updatedAt: now });
 });
 
 dom.memoDeleteBtn.addEventListener("click", () => {
@@ -2178,7 +2408,7 @@ dom.memoDeleteBtn.addEventListener("click", () => {
   });
 });
 
-// ---------------- 3) 미디어 & 파일 업로드 ----------------
+// ---------------- 3) 미디어 & 파일 업로드 (소용량 Base64 + 대용량 드라이브 직통) ----------------
 dom.attachBtn.addEventListener("click", () => dom.filePicker.click());
 dom.filePicker.addEventListener("change", (e) => {
   if (e.target.files && e.target.files.length) uploadFiles(e.target.files);
@@ -2240,60 +2470,176 @@ window.addEventListener("drop", (e) => {
   }
 });
 
-async function uploadFiles(fileList) {
-  if (!app.pinHash) return;
-  const list = Array.from(fileList || []);
-  const currentEpoch = app.epoch;
+function putFileToDriveSession(uploadUrl, file, mimeType, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", uploadUrl, true);
+    xhr.setRequestHeader("Content-Type", mimeType || "application/octet-stream");
 
-  for (const file of list) {
-    if (file.size > MAX_FILE_SIZE) {
-      showToast(`25MB 초과 차단: ${file.name}`, true);
-      continue;
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable && typeof onProgress === "function") {
+        onProgress(ev.loaded, ev.total);
+      }
+    };
+
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          const parsed = JSON.parse(xhr.responseText || "{}");
+          if (parsed && parsed.id) {
+            resolve(parsed);
+            return;
+          }
+        } catch (_) {}
+        reject(new Error("드라이브 응답에서 파일 ID를 찾지 못했습니다."));
+      } else {
+        reject(new Error(`드라이브 업로드 실패 (HTTP ${xhr.status})`));
+      }
+    };
+
+    xhr.onerror = () => reject(new Error("네트워크 또는 CORS 차단으로 직통 업로드에 실패했습니다."));
+    xhr.onabort = () => reject(new Error("업로드가 취소되었습니다."));
+    xhr.send(file);
+  });
+}
+
+async function uploadLargeFileDirect(file, metaInput, currentEpoch) {
+  const { id, name, mimeType, kind, createdAt } = metaInput;
+  app.inFlightCount++;
+  setIndicator("busy");
+
+  try {
+    updateProgressToast(`세션 준비 중: ${name} (${formatSize(file.size)})`, 2);
+
+    const initRes = await apiCall(
+      {
+        action: "init_upload",
+        pinHash: app.pinHash,
+        name,
+        mimeType,
+        size: file.size,
+        origin: window.location.origin
+      },
+      { trackBusy: false, silentAuthToast: true }
+    );
+
+    if (currentEpoch !== app.epoch || !app.pinHash) return null;
+    if (!initRes || initRes.ok === false || !initRes.uploadUrl) {
+      const msg = (initRes && initRes.error) || "업로드 세션 발급 실패";
+      if (msg.includes("알 수 없는 요청")) {
+        showToast("대용량 업로드를 위해 Code.gs를 새 버전으로 배포해 주세요.", true);
+      } else {
+        showToast(msg, true);
+      }
+      return null;
     }
 
-    const name = file.name || `file_${Date.now()}`;
-    const mimeType = file.type || "application/octet-stream";
-    const kind = isMediaMime(mimeType, name) ? "media" : "file";
-    const id = makeId(kind === "media" ? "med" : "fil");
-    const createdAt = Date.now();
-
-    showToast(`업로드 중: ${name}`);
-    let base64;
-    try {
-      base64 = await fileToBase64(file);
-    } catch (_) {
-      showToast(`읽기 실패: ${name}`, true);
-      continue;
-    }
-
-    const res = await apiCall({
-      action: "upload_file",
-      pinHash: app.pinHash,
-      id,
-      name,
-      mimeType,
-      size: file.size,
-      kind,
-      base64,
-      createdAt
+    const uploaded = await putFileToDriveSession(initRes.uploadUrl, file, mimeType, (loaded, total) => {
+      const pct = total > 0 ? Math.round((loaded / total) * 100) : 0;
+      updateProgressToast(`업로드 중: ${name} (${pct}% · ${formatSize(loaded)} / ${formatSize(total)})`, pct);
     });
 
-    if (currentEpoch !== app.epoch || !app.pinHash) return;
-    if (!res || res.ok === false) continue;
+    if (currentEpoch !== app.epoch || !app.pinHash) return null;
+    updateProgressToast(`목록 등록 중: ${name}`, 99);
 
-    const metaSrc = (res.meta && typeof res.meta === "object") ? res.meta : res;
-    const savedItem = {
+    const regRes = await apiCall(
+      {
+        action: "register_file",
+        pinHash: app.pinHash,
+        id,
+        driveId: uploaded.id,
+        name,
+        mimeType,
+        size: file.size,
+        kind,
+        createdAt
+      },
+      { trackBusy: false }
+    );
+
+    if (currentEpoch !== app.epoch || !app.pinHash) return null;
+    if (!regRes || regRes.ok === false) return null;
+
+    const metaSrc = (regRes.meta && typeof regRes.meta === "object") ? regRes.meta : regRes;
+    return {
       id: String(metaSrc.id || id),
-      driveId: String(metaSrc.driveId || id),
+      driveId: String(metaSrc.driveId || uploaded.id),
       name: String(metaSrc.name || name),
       mimeType: String(metaSrc.mimeType || mimeType),
       size: Number(metaSrc.size) || file.size,
       kind: metaSrc.kind === "media" || metaSrc.kind === "file" ? metaSrc.kind : kind,
       createdAt: Number(metaSrc.createdAt) || createdAt
     };
+  } catch (err) {
+    showToast((err && err.message) ? err.message : `대용량 업로드 실패: ${name}`, true);
+    setIndicator("offline");
+    return null;
+  } finally {
+    clearProgressToast();
+    app.inFlightCount = Math.max(0, app.inFlightCount - 1);
+    if (app.inFlightCount === 0) setIndicator("ok");
+  }
+}
 
-    cacheMemoryBlob(savedItem.driveId, file);
-    await idbPut(savedItem.driveId, file, savedItem.mimeType);
+async function uploadFiles(fileList) {
+  if (!app.pinHash) return;
+  const list = Array.from(fileList || []);
+  const currentEpoch = app.epoch;
+
+  for (const file of list) {
+    const name = file.name || `file_${Date.now()}`;
+    const mimeType = file.type || "application/octet-stream";
+    const kind = isMediaMime(mimeType, name) ? "media" : "file";
+    const id = makeId(kind === "media" ? "med" : "fil");
+    const createdAt = Date.now();
+
+    let savedItem = null;
+
+    if (file.size > MAX_BASE64_SIZE) {
+      // 20MB 초과: 구글 드라이브 직통 Resumable Upload
+      savedItem = await uploadLargeFileDirect(file, { id, name, mimeType, kind, createdAt }, currentEpoch);
+      if (currentEpoch !== app.epoch || !app.pinHash) return;
+      if (!savedItem) continue;
+    } else {
+      // 20MB 이하: 기존 Base64 업로드 + 로컬 즉시 캐싱
+      showToast(`업로드 중: ${name}`);
+      let base64;
+      try {
+        base64 = await fileToBase64(file);
+      } catch (_) {
+        showToast(`읽기 실패: ${name}`, true);
+        continue;
+      }
+
+      const res = await apiCall({
+        action: "upload_file",
+        pinHash: app.pinHash,
+        id,
+        name,
+        mimeType,
+        size: file.size,
+        kind,
+        base64,
+        createdAt
+      });
+
+      if (currentEpoch !== app.epoch || !app.pinHash) return;
+      if (!res || res.ok === false) continue;
+
+      const metaSrc = (res.meta && typeof res.meta === "object") ? res.meta : res;
+      savedItem = {
+        id: String(metaSrc.id || id),
+        driveId: String(metaSrc.driveId || id),
+        name: String(metaSrc.name || name),
+        mimeType: String(metaSrc.mimeType || mimeType),
+        size: Number(metaSrc.size) || file.size,
+        kind: metaSrc.kind === "media" || metaSrc.kind === "file" ? metaSrc.kind : kind,
+        createdAt: Number(metaSrc.createdAt) || createdAt
+      };
+
+      cacheMemoryBlob(savedItem.driveId, file);
+      await idbPut(savedItem.driveId, file, savedItem.mimeType);
+    }
 
     app.mutationSeq++;
     app.pendingAdds.files.set(savedItem.id, savedItem);
@@ -2313,7 +2659,7 @@ async function uploadFiles(fileList) {
 
 // ---------------- 4) 미리보기 · 썸네일(최대 2개 병렬) · 다운로드 · 전 기기 삭제 ----------------
 async function getOrFetchBlobEntry(item) {
-  if (!item || !item.driveId) return null;
+  if (!item || !item.driveId || isLargeFileItem(item)) return null;
   const driveId = item.driveId;
 
   const mem = app.memoryBlobs.get(driveId);
@@ -2349,7 +2695,7 @@ async function getOrFetchBlobEntry(item) {
 }
 
 function enqueueThumbLoad(item) {
-  if (!item || !item.driveId) return;
+  if (!item || !item.driveId || isLargeFileItem(item)) return;
   if (app.memoryBlobs.has(item.driveId)) return;
   if (app.thumbQueue.some(q => q.id === item.id)) return;
   app.thumbQueue.push(item);
@@ -2359,6 +2705,7 @@ function enqueueThumbLoad(item) {
 function pumpThumbQueue() {
   while (app.activeThumbs < 2 && app.thumbQueue.length > 0 && app.pinHash) {
     const item = app.thumbQueue.shift();
+    if (isLargeFileItem(item)) continue;
     if (app.memoryBlobs.has(item.driveId)) {
       applyThumbToDom(item, app.memoryBlobs.get(item.driveId).url);
       continue;
@@ -2446,6 +2793,14 @@ function renderMediaAndFiles() {
         img.alt = item.name;
         thumb.appendChild(img);
       }
+    } else if (isLargeFileItem(item)) {
+      const extSpan = document.createElement("span");
+      extSpan.textContent = getExt(item.name, item.mimeType);
+      const sizeSpan = document.createElement("span");
+      sizeSpan.className = "media-thumb-size";
+      sizeSpan.textContent = formatSize(item.size);
+      thumb.appendChild(extSpan);
+      thumb.appendChild(sizeSpan);
     } else {
       thumb.textContent = getExt(item.name, item.mimeType);
       enqueueThumbLoad(item);
@@ -2538,7 +2893,22 @@ function saveBlobToDisk(url, filename) {
   a.remove();
 }
 
+function openExternalDownload(url) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
 async function downloadSingleFile(item) {
+  if (isLargeFileItem(item)) {
+    showToast(`구글 드라이브 다운로드 열기: ${item.name}`);
+    openExternalDownload(getDriveDownloadUrl(item.driveId));
+    return;
+  }
   showToast(`불러오는 중: ${item.name}`);
   const entry = await getOrFetchBlobEntry(item);
   if (!entry) {
@@ -2553,10 +2923,16 @@ async function batchDownload(idsSet) {
   if (!targets.length) return;
   showToast(`${targets.length}개 다운로드 준비 중...`);
   for (let i = 0; i < targets.length; i++) {
-    const entry = await getOrFetchBlobEntry(targets[i]);
-    if (entry) {
-      saveBlobToDisk(entry.url, targets[i].name);
-      if (targets.length > 1) await new Promise(r => setTimeout(r, 220));
+    const item = targets[i];
+    if (isLargeFileItem(item)) {
+      openExternalDownload(getDriveDownloadUrl(item.driveId));
+      if (targets.length > 1) await new Promise(r => setTimeout(r, 320));
+    } else {
+      const entry = await getOrFetchBlobEntry(item);
+      if (entry) {
+        saveBlobToDisk(entry.url, item.name);
+        if (targets.length > 1) await new Promise(r => setTimeout(r, 220));
+      }
     }
   }
 }
@@ -2605,12 +2981,21 @@ dom.fileBatchDownloadBtn.addEventListener("click", () => batchDownload(app.selec
 dom.mediaBatchDeleteBtn.addEventListener("click", () => deleteFilesByIds(Array.from(app.selectedMedia)));
 dom.fileBatchDeleteBtn.addEventListener("click", () => deleteFilesByIds(Array.from(app.selectedFiles)));
 
-// 미디어 확대 미리보기 모달
+// 미디어 확대 미리보기 모달 (대용량은 구글 드라이브 스트리밍 프리뷰)
 async function openPreviewModal(item) {
   app.previewFileId = item.id;
-  dom.previewName.textContent = item.name;
+  dom.previewName.textContent = `${item.name} (${formatSize(item.size)})`;
   dom.previewStage.innerHTML = "";
   dom.previewOverlay.classList.remove("hidden");
+
+  if (isLargeFileItem(item)) {
+    const iframe = document.createElement("iframe");
+    iframe.src = getDrivePreviewUrl(item.driveId);
+    iframe.allow = "autoplay; fullscreen";
+    iframe.allowFullscreen = true;
+    dom.previewStage.appendChild(iframe);
+    return;
+  }
 
   const entry = await getOrFetchBlobEntry(item);
   if (!entry || app.previewFileId !== item.id) return;
