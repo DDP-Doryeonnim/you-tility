@@ -219,6 +219,15 @@
 
         <button
           type="button"
+          id="manualSyncBtn"
+          onclick="manualRefreshSync()"
+          title="즉시 동기화"
+          aria-label="즉시 동기화"
+          class="w-7 h-7 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 hover:border-cyan-400/50 text-xs font-extrabold text-cyan-300 flex items-center justify-center transition shrink-0"
+        >↻</button>
+
+        <button
+          type="button"
           onclick="openQrModal()"
           class="px-2 sm:px-2.5 py-1 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-cyan-500/40 text-[11px] sm:text-xs font-bold text-cyan-300 transition whitespace-nowrap"
         >
@@ -624,8 +633,8 @@
     <div id="previewStage" class="flex-1 min-h-0 flex items-center justify-center max-w-6xl w-full mx-auto overflow-hidden"></div>
   </div>
 
-  <!-- 토스트 알림 -->
-  <div id="toastContainer" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-1.5 pointer-events-none max-w-xs"></div>
+  <!-- 화면 상단 토스트 알림 -->
+  <div id="toastContainer" class="fixed top-14 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-1.5 pointer-events-none w-[92%] max-w-md"></div>
 
 <script>
 /* ============================================================================
@@ -647,7 +656,7 @@ const PIN_MIN_LEN = 4;
 const PIN_MAX_LEN = 32;
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 const AUTO_THUMB_MAX_BYTES = 6 * 1024 * 1024;
-const SYNC_INTERVAL_MS = 4000;
+const SYNC_INTERVAL_MS = 8000;
 const MAX_TEXT_LENGTH = 100000;
 
 function detectDeviceInfo() {
@@ -675,6 +684,7 @@ const state = {
   isChangingPin: false,
   isSyncing: false,
   pendingMutations: 0,
+  writeChain: Promise.resolve(),
   syncTimer: null,
   syncEpoch: 0,
 
@@ -683,9 +693,17 @@ const state = {
   isUploading: false,
 
   // 데이터 저장소 (드라이브 중앙 동기화 + 로컬 캐시)
-  messages: [],           // { id, text, device, createdAt }
+  messages: [],           // { id, text, sender, createdAt }
   memos: [],              // { id, title, content, updatedAt }
-  files: [],              // { id, driveId, name, mimeType, size, kind, ext, isVideo, createdAt, device }
+  files: [],              // { id, driveId, name, mimeType, size, kind, ext, isVideo, createdAt, sender }
+
+  // 낙관적 UI 보호용 전송·삭제 중 ID 세트 (sync 덮어쓰기/증발 방지)
+  pendingMessageIds: new Set(),
+  pendingDeletedMessageIds: new Set(),
+  pendingMemoIds: new Set(),
+  pendingDeletedMemoIds: new Set(),
+  pendingFileIds: new Set(),
+  pendingDeletedFileIds: new Set(),
 
   // driveId -> { blob, url } 메모리 캐시 (IndexedDB와 연동)
   blobCache: new Map(),
@@ -718,6 +736,7 @@ const el = {
 
   connDot: document.getElementById("connDot"),
   connLabel: document.getElementById("connLabel"),
+  manualSyncBtn: document.getElementById("manualSyncBtn"),
 
   transferBar: document.getElementById("transferBar"),
   transferLabel: document.getElementById("transferLabel"),
@@ -992,13 +1011,19 @@ async function callApi(payload) {
     body: JSON.stringify(payload),
     redirect: "follow"
   });
-  if (!res.ok) throw new Error(`HTTP_${res.status}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const text = await res.text();
   try {
     return JSON.parse(text);
   } catch (_) {
-    throw new Error("INVALID_JSON");
+    const snippet = text.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+    throw new Error(snippet ? `응답 파싱 오류: ${snippet}` : "응답 JSON 파싱 실패");
   }
+}
+
+function extractApiError(res, fallback = "요청 실패") {
+  if (!res || typeof res !== "object") return fallback;
+  return String(res.error || res.message || res.code || fallback);
 }
 
 function setSyncStatus(mode) {
@@ -1011,6 +1036,9 @@ function setSyncStatus(mode) {
   } else {
     el.connDot.className = "w-2 h-2 rounded-full bg-amber-400 shrink-0";
     el.connLabel.textContent = "오프라인";
+  }
+  if (el.manualSyncBtn) {
+    el.manualSyncBtn.classList.toggle("animate-spin", mode === "syncing");
   }
 }
 
@@ -1248,7 +1276,7 @@ function normalizeMessage(m) {
   return {
     id: String(m.id || makeId("msg")),
     text,
-    device: String(m.device || "내 기기"),
+    sender: String(m.sender || m.device || "내 기기"),
     createdAt: Number(m.createdAt || m.ts || Date.now())
   };
 }
@@ -1281,7 +1309,7 @@ function normalizeFile(f) {
     ext: cls.ext,
     isVideo: cls.isVideo,
     createdAt: Number(f.createdAt || f.ts || Date.now()),
-    device: String(f.device || "내 기기")
+    sender: String(f.sender || f.device || "내 기기")
   };
 }
 
@@ -1351,8 +1379,10 @@ async function handlePinSubmit(e) {
     el.pinInput.value = "";
     saveAuthToLocal(pinHash);
     await enterAuthorizedHub(pinHash, res);
-  } catch (_) {
-    showPinError("서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요");
+  } catch (err) {
+    const detail = err && err.message ? err.message : "네트워크 오류";
+    showPinError(`연결 실패: ${detail}`);
+    showToast(`로그인 오류: ${detail}`, "error");
   } finally {
     state.isSubmittingPin = false;
     if (el.pinSubmitBtn) {
@@ -1369,14 +1399,16 @@ async function enterAuthorizedHub(pinHash, initialServerRes = null) {
   }
   stopSyncLoop();
   state.syncEpoch += 1;
+  const epoch = state.syncEpoch;
   state.authenticated = true;
   state.pinHash = pinHash.toLowerCase();
   state.currentQrAuthUrl = buildAutoAuthUrl();
 
+  // 1. 잠금 화면 없이 즉시(0.1초 이내) 메인 화면 오픈
   showMainApp();
   applyResponsiveLayout();
 
-  // 1. 로컬 캐시 즉시 복원 (잠금 화면 없이 0초 표시)
+  // 2. 로컬 캐시 동기 즉시 복원
   const cached = loadWorkspaceCache(state.pinHash);
   if (cached) {
     state.rev = cached.rev || "";
@@ -1384,24 +1416,34 @@ async function enterAuthorizedHub(pinHash, initialServerRes = null) {
     state.memos = (Array.isArray(cached.memos) ? cached.memos : []).map(normalizeMemo).filter(Boolean);
     state.files = (Array.isArray(cached.files) ? cached.files : []).map(normalizeFile).filter(Boolean);
     renderAllPanels(true);
-    hydrateCachedMediaBlobs();
   }
 
-  // 2. auth 응답에 초기 데이터가 포함되어 있으면 즉시 반영
+  // 3. auth 응답에 초기 데이터가 포함되어 있으면 즉시 반영
   if (initialServerRes && typeof initialServerRes === "object") {
     applySyncPayload(initialServerRes, true);
   }
 
-  // 3. 백그라운드 중앙 드라이브 동기화 시작 (즉시 1회 + 4초 폴링)
+  // 4. 화면 표시 후 백그라운드에서 IndexedDB 썸네일 복원 및 8초 동기화 시작
   startSyncLoop();
+  setTimeout(() => {
+    if (epoch !== state.syncEpoch || !state.authenticated) return;
+    hydrateCachedMediaBlobs();
+    syncNow(true);
+  }, 10);
+}
+
+// ---------------- 중앙 동기화 (8초 폴링 + 수동 [↻] + 탭 복귀 즉시 동기화) ----------------
+function manualRefreshSync() {
+  if (!state.authenticated) return;
+  if (state.isSyncing) return;
   syncNow(true);
 }
 
-// ---------------- 중앙 동기화 (4초 폴링 + 탭 복귀 즉시 동기화) ----------------
 function startSyncLoop() {
   stopSyncLoop();
   state.syncTimer = setInterval(() => {
     if (!state.authenticated || document.hidden) return;
+    if (state.isSyncing || state.pendingMutations > 0 || state.isChangingPin || state.isUploading) return;
     syncNow(false);
   }, SYNC_INTERVAL_MS);
 }
@@ -1415,7 +1457,7 @@ function stopSyncLoop() {
 
 async function syncNow(forceFull = false) {
   if (!state.authenticated || !state.pinHash || state.isSyncing) return;
-  if (!forceFull && state.pendingMutations > 0) return;
+  if (!forceFull && (state.pendingMutations > 0 || state.isChangingPin || state.isUploading)) return;
   const epoch = state.syncEpoch;
   state.isSyncing = true;
   setSyncStatus("syncing");
@@ -1441,7 +1483,6 @@ async function syncNow(forceFull = false) {
 
     setSyncStatus("ok");
     if (res && res.unchanged === true) return;
-    if (!forceFull && state.pendingMutations > 0) return;
     applySyncPayload(res, false);
   } catch (_) {
     // 네트워크 일시 오류로는 절대 로그아웃 금지
@@ -1462,18 +1503,65 @@ function applySyncPayload(res, forceScrollBottom = false) {
     state.rev = String(data.rev);
   }
 
+  // 1. 메시지 ID 기준 안전 병합 (전송 중인 pendingMessageIds 절대 증발 방지)
   if (Array.isArray(data.messages)) {
-    state.messages = data.messages.map(normalizeMessage).filter(Boolean);
+    const serverList = data.messages.map(normalizeMessage).filter(Boolean);
+    const mergedMap = new Map();
+    for (const sm of serverList) {
+      if (state.pendingDeletedMessageIds.has(sm.id)) continue;
+      mergedMap.set(sm.id, sm);
+      if (state.pendingMessageIds.has(sm.id)) {
+        state.pendingMessageIds.delete(sm.id);
+      }
+    }
+    for (const lm of state.messages) {
+      if (state.pendingMessageIds.has(lm.id) && !mergedMap.has(lm.id)) {
+        mergedMap.set(lm.id, lm);
+      }
+    }
+    state.messages = Array.from(mergedMap.values()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
     changed = true;
   }
+
+  // 2. 메모 ID 기준 안전 병합 (저장 중인 pendingMemoIds 유지)
   if (Array.isArray(data.memos)) {
-    state.memos = data.memos.map(normalizeMemo).filter(Boolean)
-      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    const serverMemos = data.memos.map(normalizeMemo).filter(Boolean);
+    const mergedMap = new Map();
+    for (const sm of serverMemos) {
+      if (state.pendingDeletedMemoIds.has(sm.id)) continue;
+      mergedMap.set(sm.id, sm);
+    }
+    for (const lm of state.memos) {
+      if (state.pendingMemoIds.has(lm.id)) {
+        const existing = mergedMap.get(lm.id);
+        if (existing && (existing.updatedAt || 0) >= (lm.updatedAt || 0)) {
+          state.pendingMemoIds.delete(lm.id);
+        } else {
+          mergedMap.set(lm.id, lm);
+        }
+      }
+    }
+    state.memos = Array.from(mergedMap.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     changed = true;
   }
+
+  // 3. 파일 ID 기준 안전 병합 (업로드·삭제 중인 항목 보호)
   if (Array.isArray(data.files)) {
-    state.files = data.files.map(normalizeFile).filter(Boolean)
-      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    const serverFiles = data.files.map(normalizeFile).filter(Boolean);
+    const mergedMap = new Map();
+    for (const sf of serverFiles) {
+      if (state.pendingDeletedFileIds.has(sf.id)) continue;
+      mergedMap.set(sf.id, sf);
+      if (state.pendingFileIds.has(sf.id)) {
+        state.pendingFileIds.delete(sf.id);
+      }
+    }
+    for (const lf of state.files) {
+      if (state.pendingFileIds.has(lf.id) && !mergedMap.has(lf.id)) {
+        mergedMap.set(lf.id, lf);
+      }
+    }
+    state.files = Array.from(mergedMap.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     changed = true;
   }
 
@@ -1559,6 +1647,7 @@ async function handlePinChangeSubmit(e) {
   }
 
   state.isChangingPin = true;
+  state.pendingMutations++;
   if (el.pinChangeSubmitBtn) {
     el.pinChangeSubmitBtn.disabled = true;
     el.pinChangeSubmitBtn.textContent = "변경 중...";
@@ -1576,7 +1665,7 @@ async function handlePinChangeSubmit(e) {
       return;
     }
     if (!res || res.ok === false) {
-      showPinChangeError("PIN 변경에 실패했습니다");
+      showPinChangeError(extractApiError(res, "PIN 변경에 실패했습니다"));
       return;
     }
 
@@ -1595,10 +1684,11 @@ async function handlePinChangeSubmit(e) {
     }
     showToast("PIN이 변경되었습니다.", "success");
     syncNow(true);
-  } catch (_) {
-    showPinChangeError("네트워크 오류로 변경하지 못했습니다");
+  } catch (err) {
+    showPinChangeError(`변경 오류: ${err && err.message ? err.message : "네트워크 오류"}`);
   } finally {
     state.isChangingPin = false;
+    state.pendingMutations = Math.max(0, state.pendingMutations - 1);
     if (el.pinChangeSubmitBtn) {
       el.pinChangeSubmitBtn.disabled = false;
       el.pinChangeSubmitBtn.textContent = "변경 저장";
@@ -1615,6 +1705,13 @@ function resetSessionMemoryUI() {
   state.messages = [];
   state.memos = [];
   state.files = [];
+  state.pendingMessageIds.clear();
+  state.pendingDeletedMessageIds.clear();
+  state.pendingMemoIds.clear();
+  state.pendingDeletedMemoIds.clear();
+  state.pendingFileIds.clear();
+  state.pendingDeletedFileIds.clear();
+  state.pendingMutations = 0;
   state.uploadQueue = [];
   state.thumbQueue = [];
   state.inFlightFetches.clear();
@@ -1678,7 +1775,20 @@ function handleFileInputChange(e) {
   e.target.value = "";
 }
 
-async function sendChatText() {
+function enqueueBackgroundWrite(taskFn) {
+  const epoch = state.syncEpoch;
+  state.pendingMutations++;
+  state.writeChain = state.writeChain.then(async () => {
+    if (epoch !== state.syncEpoch || !state.authenticated) return;
+    try {
+      await taskFn(epoch);
+    } catch (_) {}
+  }).finally(() => {
+    state.pendingMutations = Math.max(0, state.pendingMutations - 1);
+  });
+}
+
+function sendChatText() {
   const raw = el.chatInput.value;
   if (!raw.trim()) {
     el.chatInput.focus();
@@ -1692,41 +1802,49 @@ async function sendChatText() {
   const message = {
     id: makeId("msg"),
     text: raw,
-    device: MY_DEVICE,
+    sender: MY_DEVICE,
     createdAt: Date.now()
   };
 
+  // 1. 0.01초 즉시 낙관적 화면 표시 & localStorage 선저장
   el.chatInput.value = "";
   autoResizeChatInput(el.chatInput);
 
-  // 낙관적 즉시 표시 & 로컬 캐시 저장
+  state.pendingMessageIds.add(message.id);
   state.messages.push(message);
   persistWorkspaceCache();
   renderChatTimeline(true);
   if (!IS_MOBILE) el.chatInput.focus();
 
-  state.pendingMutations++;
-  try {
-    const res = await callApi({
-      action: "add_message",
-      pinHash: state.pinHash,
-      message
-    });
-    if (res && res.code === "AUTH_FAIL") {
-      handleRemoteAuthInvalidated();
-      return;
+  // 2. 백그라운드 직렬 큐로 서버 전송 (LockService 경합 방지 & UI 블로킹 없음)
+  enqueueBackgroundWrite(async (epoch) => {
+    try {
+      const res = await callApi({
+        action: "add_message",
+        pinHash: state.pinHash,
+        message
+      });
+      if (epoch !== state.syncEpoch || !state.authenticated) return;
+      if (res && res.code === "AUTH_FAIL") {
+        handleRemoteAuthInvalidated();
+        return;
+      }
+      if (!res || res.ok === false) {
+        showToast(`전송 오류: ${extractApiError(res, "서버 거부")}`, "error");
+        return;
+      }
+      state.pendingMessageIds.delete(message.id);
+      if (res.rev !== undefined && res.rev !== null) {
+        state.rev = String(res.rev);
+        persistWorkspaceCache();
+      }
+      setSyncStatus("ok");
+    } catch (err) {
+      if (epoch !== state.syncEpoch || !state.authenticated) return;
+      setSyncStatus("offline");
+      showToast(`전송 실패: ${err && err.message ? err.message : "네트워크 오류"}`, "error");
     }
-    if (res && res.rev !== undefined) {
-      state.rev = String(res.rev);
-      persistWorkspaceCache();
-    }
-    setSyncStatus("ok");
-  } catch (_) {
-    setSyncStatus("offline");
-    showToast("전송 실패 (오프라인)", "error");
-  } finally {
-    state.pendingMutations = Math.max(0, state.pendingMutations - 1);
-  }
+  });
 }
 
 function renderTextWithSafeLinks(container, text) {
@@ -1784,13 +1902,14 @@ function renderChatTimeline(forceScrollBottom = false) {
   for (const entry of timeline) {
     if (entry.kind === "text") {
       const m = entry.data;
-      const isMine = m.device === MY_DEVICE;
+      const senderLabel = m.sender || "내 기기";
+      const isMine = senderLabel === MY_DEVICE;
       const wrapper = document.createElement("div");
       wrapper.className = `flex flex-col ${isMine ? "items-end" : "items-start"}`;
 
       const meta = document.createElement("div");
       meta.className = "text-[11px] font-bold text-slate-400 px-1 mb-0.5";
-      meta.textContent = `${m.device} · ${formatTimeHHMM(m.createdAt)}`;
+      meta.textContent = `${senderLabel} · ${formatTimeHHMM(m.createdAt)}`;
       wrapper.appendChild(meta);
 
       const bubble = document.createElement("div");
@@ -1808,13 +1927,14 @@ function renderChatTimeline(forceScrollBottom = false) {
       frag.appendChild(wrapper);
     } else {
       const f = entry.data;
-      const isMine = f.device === MY_DEVICE;
+      const senderLabel = f.sender || "내 기기";
+      const isMine = senderLabel === MY_DEVICE;
       const wrapper = document.createElement("div");
       wrapper.className = `flex flex-col ${isMine ? "items-end" : "items-start"}`;
 
       const meta = document.createElement("div");
       meta.className = "text-[11px] font-bold text-slate-400 px-1 mb-0.5";
-      meta.textContent = `${f.device} · ${formatTimeHHMM(f.createdAt)}`;
+      meta.textContent = `${senderLabel} · ${formatTimeHHMM(f.createdAt)}`;
       wrapper.appendChild(meta);
 
       const card = document.createElement("button");
@@ -1918,7 +2038,7 @@ async function copyContextMsg() {
   if (ok) showToast("복사됨", "success");
 }
 
-async function saveContextMsgToMemo() {
+function saveContextMsgToMemo() {
   const fullText = state.contextMsgText;
   closeChatContextMenu();
   if (!fullText) return;
@@ -1931,45 +2051,64 @@ async function saveContextMsgToMemo() {
     updatedAt: Date.now()
   };
 
+  state.pendingMemoIds.add(memo.id);
   state.memos.unshift(memo);
   persistWorkspaceCache();
   renderMemoDropdownList();
   showToast("메모 저장됨", "success");
 
+  const epoch = state.syncEpoch;
   state.pendingMutations++;
-  try {
-    const res = await callApi({ action: "save_memo", pinHash: state.pinHash, memo });
+  callApi({ action: "save_memo", pinHash: state.pinHash, memo }).then((res) => {
+    if (epoch !== state.syncEpoch || !state.authenticated) return;
     if (res && res.code === "AUTH_FAIL") { handleRemoteAuthInvalidated(); return; }
-    if (res && res.rev !== undefined) { state.rev = String(res.rev); persistWorkspaceCache(); }
-  } catch (_) {
-  } finally {
+    if (!res || res.ok === false) {
+      showToast(`메모 저장 오류: ${extractApiError(res, "서버 거부")}`, "error");
+      return;
+    }
+    state.pendingMemoIds.delete(memo.id);
+    if (res.rev !== undefined) { state.rev = String(res.rev); persistWorkspaceCache(); }
+  }).catch((err) => {
+    if (epoch !== state.syncEpoch || !state.authenticated) return;
+    showToast(`메모 저장 실패: ${err && err.message ? err.message : "네트워크 오류"}`, "error");
+  }).finally(() => {
     state.pendingMutations = Math.max(0, state.pendingMutations - 1);
-  }
+  });
 }
 
-async function deleteContextMsg() {
+function deleteContextMsg() {
   const msgId = state.contextMsgId;
   closeChatContextMenu();
   if (!msgId) return;
 
+  state.pendingMessageIds.delete(msgId);
+  state.pendingDeletedMessageIds.add(msgId);
   state.messages = state.messages.filter(m => m.id !== msgId);
   persistWorkspaceCache();
   renderChatTimeline(false);
 
+  const epoch = state.syncEpoch;
   state.pendingMutations++;
-  try {
-    const res = await callApi({
-      action: "delete_message",
-      pinHash: state.pinHash,
-      id: msgId,
-      messageId: msgId
-    });
+  callApi({
+    action: "delete_message",
+    pinHash: state.pinHash,
+    id: msgId,
+    messageId: msgId
+  }).then((res) => {
+    if (epoch !== state.syncEpoch || !state.authenticated) return;
     if (res && res.code === "AUTH_FAIL") { handleRemoteAuthInvalidated(); return; }
-    if (res && res.rev !== undefined) { state.rev = String(res.rev); persistWorkspaceCache(); }
-  } catch (_) {
-  } finally {
+    if (!res || res.ok === false) {
+      showToast(`삭제 오류: ${extractApiError(res, "서버 거부")}`, "error");
+      return;
+    }
+    state.pendingDeletedMessageIds.delete(msgId);
+    if (res.rev !== undefined) { state.rev = String(res.rev); persistWorkspaceCache(); }
+  }).catch((err) => {
+    if (epoch !== state.syncEpoch || !state.authenticated) return;
+    showToast(`삭제 실패: ${err && err.message ? err.message : "네트워크 오류"}`, "error");
+  }).finally(() => {
     state.pendingMutations = Math.max(0, state.pendingMutations - 1);
-  }
+  });
 }
 
 // ---------------- 독립 메모장 (드라이브 전 기기 동기화) ----------------
@@ -2034,7 +2173,7 @@ function closeMemoPopup() {
   state.editingMemoId = null;
 }
 
-async function saveCurrentMemo() {
+function saveCurrentMemo() {
   const content = el.memoBodyInput.value;
   let title = (el.memoTitleInput.value || "").trim();
   if (!title) {
@@ -2055,42 +2194,60 @@ async function saveCurrentMemo() {
     state.memos.unshift(targetMemo);
   }
 
+  state.pendingMemoIds.add(targetMemo.id);
   state.memos.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   persistWorkspaceCache();
   renderMemoDropdownList();
   closeMemoPopup();
   showToast("메모 저장됨", "success");
 
+  const epoch = state.syncEpoch;
   state.pendingMutations++;
-  try {
-    const res = await callApi({ action: "save_memo", pinHash: state.pinHash, memo: targetMemo });
+  callApi({ action: "save_memo", pinHash: state.pinHash, memo: targetMemo }).then((res) => {
+    if (epoch !== state.syncEpoch || !state.authenticated) return;
     if (res && res.code === "AUTH_FAIL") { handleRemoteAuthInvalidated(); return; }
-    if (res && res.rev !== undefined) { state.rev = String(res.rev); persistWorkspaceCache(); }
-  } catch (_) {
-    showToast("드라이브 저장 지연", "warn");
-  } finally {
+    if (!res || res.ok === false) {
+      showToast(`메모 저장 오류: ${extractApiError(res, "서버 거부")}`, "error");
+      return;
+    }
+    state.pendingMemoIds.delete(targetMemo.id);
+    if (res.rev !== undefined) { state.rev = String(res.rev); persistWorkspaceCache(); }
+  }).catch((err) => {
+    if (epoch !== state.syncEpoch || !state.authenticated) return;
+    showToast(`메모 저장 실패: ${err && err.message ? err.message : "네트워크 오류"}`, "error");
+  }).finally(() => {
     state.pendingMutations = Math.max(0, state.pendingMutations - 1);
-  }
+  });
 }
 
-async function deleteCurrentMemo() {
+function deleteCurrentMemo() {
   if (!state.editingMemoId) return;
   const id = state.editingMemoId;
+  state.pendingMemoIds.delete(id);
+  state.pendingDeletedMemoIds.add(id);
   state.memos = state.memos.filter(m => m.id !== id);
   persistWorkspaceCache();
   renderMemoDropdownList();
   closeMemoPopup();
   showToast("메모 삭제됨", "info");
 
+  const epoch = state.syncEpoch;
   state.pendingMutations++;
-  try {
-    const res = await callApi({ action: "delete_memo", pinHash: state.pinHash, id, memoId: id });
+  callApi({ action: "delete_memo", pinHash: state.pinHash, id, memoId: id }).then((res) => {
+    if (epoch !== state.syncEpoch || !state.authenticated) return;
     if (res && res.code === "AUTH_FAIL") { handleRemoteAuthInvalidated(); return; }
-    if (res && res.rev !== undefined) { state.rev = String(res.rev); persistWorkspaceCache(); }
-  } catch (_) {
-  } finally {
+    if (!res || res.ok === false) {
+      showToast(`메모 삭제 오류: ${extractApiError(res, "서버 거부")}`, "error");
+      return;
+    }
+    state.pendingDeletedMemoIds.delete(id);
+    if (res.rev !== undefined) { state.rev = String(res.rev); persistWorkspaceCache(); }
+  }).catch((err) => {
+    if (epoch !== state.syncEpoch || !state.authenticated) return;
+    showToast(`메모 삭제 실패: ${err && err.message ? err.message : "네트워크 오류"}`, "error");
+  }).finally(() => {
     state.pendingMutations = Math.max(0, state.pendingMutations - 1);
-  }
+  });
 }
 
 // ---------------- 파일 업로드 · driveId별 IndexedDB 영구 캐싱 ----------------
@@ -2143,7 +2300,7 @@ async function processUploadQueue() {
           mimeType,
           size: file.size,
           kind: cls.kind,
-          device: MY_DEVICE,
+          sender: MY_DEVICE,
           base64,
           createdAt
         });
@@ -2153,7 +2310,7 @@ async function processUploadQueue() {
           return;
         }
         if (!res || res.ok === false) {
-          showToast(`업로드 실패: ${name}`, "error");
+          showToast(`업로드 오류: ${extractApiError(res, name)}`, "error");
           continue;
         }
 
@@ -2167,7 +2324,7 @@ async function processUploadQueue() {
           size: file.size,
           kind: cls.kind,
           createdAt,
-          device: MY_DEVICE
+          sender: MY_DEVICE
         });
 
         // 내가 업로드한 원본 Blob은 즉시 IndexedDB 및 메모리에 캐싱 (중복 get_file 방지)
@@ -2177,13 +2334,14 @@ async function processUploadQueue() {
         if (!state.files.some(x => x.id === normalized.id || (driveId && x.driveId === driveId))) {
           state.files.unshift(normalized);
         }
+        state.pendingFileIds.add(normalized.id);
         if (res.rev !== undefined) state.rev = String(res.rev);
         persistWorkspaceCache();
         renderAllPanels(true);
         showTransferBar(`업로드 완료 · ${name}`, Math.round((done / Math.max(1, total)) * 100));
-      } catch (_) {
+      } catch (err) {
         setSyncStatus("offline");
-        showToast(`업로드 오류: ${name}`, "error");
+        showToast(`업로드 실패: ${err && err.message ? err.message : name}`, "error");
       }
     }
   } finally {
@@ -2581,10 +2739,15 @@ async function deleteDriveFiles(items) {
     if (state.activePreviewKey === item.id) closePreviewModal();
   }
 
+  ids.forEach(id => {
+    state.pendingFileIds.delete(id);
+    state.pendingDeletedFileIds.add(id);
+  });
   state.files = state.files.filter(f => !idSet.has(f.id));
   persistWorkspaceCache();
   renderAllPanels(false);
 
+  const epoch = state.syncEpoch;
   state.pendingMutations++;
   try {
     const res = await callApi({
@@ -2593,11 +2756,17 @@ async function deleteDriveFiles(items) {
       ids,
       driveIds
     });
+    if (epoch !== state.syncEpoch || !state.authenticated) return;
     if (res && res.code === "AUTH_FAIL") { handleRemoteAuthInvalidated(); return; }
-    if (res && res.rev !== undefined) { state.rev = String(res.rev); persistWorkspaceCache(); }
+    if (!res || res.ok === false) {
+      showToast(`파일 삭제 오류: ${extractApiError(res, "서버 거부")}`, "error");
+      return;
+    }
+    ids.forEach(id => state.pendingDeletedFileIds.delete(id));
+    if (res.rev !== undefined) { state.rev = String(res.rev); persistWorkspaceCache(); }
     showToast(`${items.length}개 삭제됨`, "info");
-  } catch (_) {
-    showToast("드라이브 삭제 지연", "warn");
+  } catch (err) {
+    showToast(`파일 삭제 실패: ${err && err.message ? err.message : "네트워크 오류"}`, "error");
   } finally {
     state.pendingMutations = Math.max(0, state.pendingMutations - 1);
   }
