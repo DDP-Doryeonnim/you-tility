@@ -176,13 +176,14 @@
         <input
           id="pinInput"
           type="password"
-          inputmode="numeric"
+          minlength="4"
+          maxlength="20"
           autocomplete="off"
-          placeholder="PIN"
+          placeholder="PIN (4~20자)"
           oninput="hidePinError()"
-          class="w-full px-4 py-3 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 text-center text-xl font-bold tracking-[0.35em] text-white placeholder:tracking-normal placeholder:text-slate-500 focus:outline-none transition"
+          class="w-full px-4 py-3 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 text-center text-lg font-bold tracking-[0.2em] text-white placeholder:tracking-normal placeholder:font-semibold placeholder:text-slate-500 focus:outline-none transition"
         />
-        <div id="pinError" class="hidden text-xs font-bold text-rose-400">PIN이 일치하지 않습니다</div>
+        <div id="pinError" class="hidden text-xs font-bold text-rose-400">PIN은 4~20자로 입력해 주세요</div>
         <button type="submit" class="btn-neon w-full py-3 rounded-xl text-sm font-extrabold shadow-lg">
           잠금 해제
         </button>
@@ -224,15 +225,23 @@
         <button
           type="button"
           onclick="openQrModal()"
-          class="px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-cyan-500/40 text-xs font-bold text-cyan-300 transition whitespace-nowrap"
+          class="px-2 sm:px-3 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-cyan-500/40 text-xs font-bold text-cyan-300 transition whitespace-nowrap"
         >
           새 기기 QR
         </button>
 
         <button
           type="button"
+          onclick="openPinChangeModal()"
+          class="px-2 sm:px-3 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-indigo-400/45 text-xs font-bold text-indigo-200 transition whitespace-nowrap"
+        >
+          🔑 PIN 변경
+        </button>
+
+        <button
+          type="button"
           onclick="logout()"
-          class="px-2.5 sm:px-3 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900/80 border border-rose-500/40 text-xs font-bold text-rose-200 transition whitespace-nowrap"
+          class="px-2 sm:px-3 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900/80 border border-rose-500/40 text-xs font-bold text-rose-200 transition whitespace-nowrap"
         >
           로그아웃
         </button>
@@ -518,8 +527,48 @@
         onclick="copyAutoAuthLink()"
         class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-extrabold text-cyan-200 transition"
       >
-        자동 접속 링크 복사
+        🔗 자동 로그인 링크 복사
       </button>
+    </div>
+  </div>
+
+  <!-- ==================== PIN 변경 모달 ==================== -->
+  <div
+    id="pinChangeModal"
+    onclick="if(event.target===this) closePinChangeModal();"
+    class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-md items-center justify-center p-4"
+  >
+    <div class="neon-border-box w-full max-w-xs p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <span class="text-sm font-extrabold text-indigo-200">🔑 PIN 변경</span>
+        <button type="button" onclick="closePinChangeModal()" class="text-slate-400 hover:text-white font-bold px-1">✕</button>
+      </div>
+      <form id="pinChangeForm" class="space-y-2.5" onsubmit="handlePinChangeSubmit(event)">
+        <input
+          id="newPinInput"
+          type="password"
+          minlength="4"
+          maxlength="20"
+          autocomplete="new-password"
+          placeholder="새 PIN (4~20자)"
+          oninput="hidePinChangeError()"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 text-sm font-bold text-white placeholder:font-medium placeholder:text-slate-500 focus:outline-none transition"
+        />
+        <input
+          id="confirmPinInput"
+          type="password"
+          minlength="4"
+          maxlength="20"
+          autocomplete="new-password"
+          placeholder="새 PIN 확인"
+          oninput="hidePinChangeError()"
+          class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 text-sm font-bold text-white placeholder:font-medium placeholder:text-slate-500 focus:outline-none transition"
+        />
+        <div id="pinChangeError" class="hidden text-xs font-bold text-rose-400 text-center"></div>
+        <button type="submit" class="btn-neon w-full py-2.5 rounded-xl text-xs sm:text-sm font-extrabold shadow-lg mt-1">
+          변경 저장
+        </button>
+      </form>
     </div>
   </div>
 
@@ -571,20 +620,21 @@
   <div id="toastContainer" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-1.5 pointer-events-none max-w-xs"></div>
 
 <script>
-// PIN 변경법: 원하는 PIN의 SHA-256 해시로 교체 (기본 PIN: 123456)
-const ALLOWED_PIN_HASH = "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92";
-
 /* ============================================================================
  *  You-tility 슝-싱크 (shoong-sync.html)
- *  - 보안 인증: SHA-256 해시 1줄 고정 + 최초 1회 입력/QR 후 영구 자동 접속
+ *  - 동적 PIN 인증: 입력 PIN → SHA-256 전용 방 주소 + AES-GCM 암호화 키 파생
+ *  - 원문 PIN 미저장: SHA-256 해시 + 파생 AES-GCM JWK만 localStorage 보관
  *  - 통신 엔진: 3중 MQTT WSS(EMQX · HiveMQ · Eclipse) + WebRTC P2P 터보 + AES-GCM
  *  - 기능 통합: 실시간 채팅/클립보드 · 미디어 갤러리 · 파일 목록 · 독립 메모장
  * ============================================================================ */
 
-const AUTH_STORAGE_KEY = "youtility_shoong_sync_auth_v1";
+const LEGACY_AUTH_STORAGE_KEY = "youtility_shoong_sync_auth_v1";
+const AUTH_STORAGE_KEY = "youtility_shoong_sync_auth_v2";
 const MEMO_STORAGE_KEY = "youtility_shoong_sync_memos_v1";
 const MEMO_DELETED_KEY = "youtility_shoong_sync_memos_del_v1";
 const GITHUB_FALLBACK_URL = "https://ddp-doryeonnim.github.io/you-tility/shoong-sync.html";
+const PIN_MIN_LEN = 4;
+const PIN_MAX_LEN = 20;
 
 const WSS_BROKERS = [
   { name: "EMQX",    url: "wss://broker.emqx.io:8084/mqtt" },
@@ -626,6 +676,10 @@ const MY_CLIENT_ID = "ss_" + Math.random().toString(36).slice(2, 10) + "_" + Dat
 // ---------------- 전역 상태 ----------------
 const state = {
   authenticated: false,
+  sessionEpoch: 0,
+  isChangingPin: false,
+  activePinHash: "",
+  currentQrAuthUrl: "",
   roomTopic: "",
   aesKey: null,
   preEncodedByePacket: null,
@@ -725,6 +779,11 @@ const el = {
   qrModal: document.getElementById("qrModal"),
   qrCanvasBox: document.getElementById("qrCanvasBox"),
 
+  pinChangeModal: document.getElementById("pinChangeModal"),
+  newPinInput: document.getElementById("newPinInput"),
+  confirmPinInput: document.getElementById("confirmPinInput"),
+  pinChangeError: document.getElementById("pinChangeError"),
+
   previewModal: document.getElementById("previewModal"),
   previewTitle: document.getElementById("previewTitle"),
   previewStage: document.getElementById("previewStage"),
@@ -735,12 +794,14 @@ const el = {
   toastContainer: document.getElementById("toastContainer")
 };
 
-// ---------------- 순수 JS SHA-256 (비HTTPS 폴백 포함) ----------------
+// ---------------- 순수 JS SHA-256 (비HTTPS / file:// 안전 폴백 포함) ----------------
 async function sha256Hex(str) {
   const bytes = new TextEncoder().encode(str);
-  if (window.crypto && window.crypto.subtle) {
-    const buf = await crypto.subtle.digest("SHA-256", bytes);
-    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+  if (window.crypto && window.crypto.subtle && typeof crypto.subtle.digest === "function") {
+    try {
+      const buf = await crypto.subtle.digest("SHA-256", bytes);
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+    } catch (_) {}
   }
   return sha256Fallback(bytes);
 }
@@ -936,6 +997,19 @@ async function copyTextToClipboard(text) {
   }
 }
 
+function hexToUint8(hex) {
+  const clean = String(hex || "").replace(/[^0-9a-fA-F]/g, "");
+  const bytes = new Uint8Array(Math.floor(clean.length / 2));
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return bytes;
+}
+
+function uint8ToBase64Url(bytes) {
+  return uint8ToBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
 function getCleanBaseUrl() {
   if (window.location.protocol === "file:" || window.location.origin === "null" || !window.location.origin) {
     return GITHUB_FALLBACK_URL;
@@ -944,12 +1018,18 @@ function getCleanBaseUrl() {
 }
 
 function buildAutoAuthUrl() {
-  return `${getCleanBaseUrl()}#auth=${ALLOWED_PIN_HASH}`;
+  if (!state.activePinHash) return getCleanBaseUrl();
+  return `${getCleanBaseUrl()}#auth=${state.activePinHash}`;
 }
 
-// ---------------- 보안 인증 (방식 B: 해시 고정 + 영구 자동 통과) ----------------
+// ---------------- 암호화 기반 동적 PIN 인증 & localStorage 영구 자동 접속 ----------------
 function hidePinError() {
   el.pinError.classList.add("hidden");
+}
+
+function showPinError(msg) {
+  el.pinError.textContent = msg;
+  el.pinError.classList.remove("hidden");
 }
 
 function showLockScreen() {
@@ -969,33 +1049,217 @@ function showMainApp() {
   el.appView.classList.add("flex");
 }
 
+function isValidPinHash(h) {
+  return typeof h === "string" && /^[0-9a-f]{64}$/i.test(h);
+}
+
+async function deriveCredentialsFromPinHash(pinHash, cachedJwk = null) {
+  const normHash = String(pinHash || "").toLowerCase();
+  const seed = `youtility-shoong-sync-v2-e2ee::${normHash}`;
+  const topicHash = await sha256Hex("topic::" + seed);
+  const topicId = topicHash.slice(0, 24);
+  const roomTopic = `youtility/shoong-sync/v2/${topicId}`;
+  const keyHex = await sha256Hex("aes::" + seed);
+  const keyBytes = hexToUint8(keyHex);
+  const expectedK = uint8ToBase64Url(keyBytes);
+
+  let aesKey = null;
+  let keyJwk = { kty: "oct", k: expectedK, alg: "A256GCM", ext: true };
+
+  if (window.crypto && window.crypto.subtle) {
+    try {
+      if (cachedJwk && cachedJwk.kty === "oct" && cachedJwk.k === expectedK) {
+        aesKey = await crypto.subtle.importKey(
+          "jwk",
+          cachedJwk,
+          { name: "AES-GCM" },
+          false,
+          ["encrypt", "decrypt"]
+        );
+        keyJwk = cachedJwk;
+      } else {
+        const extractableKey = await crypto.subtle.importKey(
+          "raw",
+          keyBytes,
+          { name: "AES-GCM" },
+          true,
+          ["encrypt", "decrypt"]
+        );
+        keyJwk = await crypto.subtle.exportKey("jwk", extractableKey);
+        aesKey = await crypto.subtle.importKey(
+          "jwk",
+          keyJwk,
+          { name: "AES-GCM" },
+          false,
+          ["encrypt", "decrypt"]
+        );
+      }
+    } catch (_) {
+      aesKey = null;
+    }
+  }
+
+  return { v: 2, pinHash: normHash, topicId, roomTopic, aesKey, keyJwk };
+}
+
+async function deriveCredentialsFromRawPin(rawPin) {
+  const pinHash = await sha256Hex(`youtility-shoong-sync-pin-v2::${rawPin}`);
+  return await deriveCredentialsFromPinHash(pinHash);
+}
+
+function saveAuthToLocal(creds) {
+  try {
+    localStorage.removeItem(LEGACY_AUTH_STORAGE_KEY);
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({
+      v: 2,
+      pinHash: creds.pinHash,
+      topicId: creds.topicId,
+      keyJwk: creds.keyJwk || null,
+      updatedAt: Date.now()
+    }));
+  } catch (_) {}
+}
+
+function loadAuthFromLocal() {
+  try { localStorage.removeItem(LEGACY_AUTH_STORAGE_KEY); } catch (_) {}
+  try {
+    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.v === 2 && isValidPinHash(parsed.pinHash)) {
+      return parsed;
+    }
+  } catch (_) {}
+  return null;
+}
+
 async function handlePinSubmit(e) {
   e.preventDefault();
   const raw = (el.pinInput.value || "").trim();
-  if (!raw) {
-    el.pinInput.focus();
-    return;
-  }
-  const hashed = await sha256Hex(raw);
-  if (hashed.toLowerCase() !== ALLOWED_PIN_HASH.toLowerCase()) {
-    el.pinError.classList.remove("hidden");
-    el.pinInput.value = "";
+  if (raw.length < PIN_MIN_LEN || raw.length > PIN_MAX_LEN) {
+    showPinError(`PIN은 ${PIN_MIN_LEN}~${PIN_MAX_LEN}자로 입력해 주세요`);
     el.pinInput.focus();
     return;
   }
   el.pinError.classList.add("hidden");
-  try { localStorage.setItem(AUTH_STORAGE_KEY, ALLOWED_PIN_HASH.toLowerCase()); } catch (_) {}
-  await enterAuthorizedHub();
+  const creds = await deriveCredentialsFromRawPin(raw);
+  el.pinInput.value = "";
+  saveAuthToLocal(creds);
+  await enterAuthorizedHub(creds);
 }
 
-async function enterAuthorizedHub() {
-  if (state.authenticated) return;
+async function enterAuthorizedHub(creds) {
+  if (!creds || !isValidPinHash(creds.pinHash)) {
+    showLockScreen();
+    return;
+  }
+  const firstEntry = !state.authenticated;
   state.authenticated = true;
   showMainApp();
-  loadMemosFromLocal();
-  renderMemoDropdownList();
-  applyResponsiveLayout();
-  await initSecurityAndNetwork();
+  if (firstEntry) {
+    loadMemosFromLocal();
+    renderMemoDropdownList();
+    applyResponsiveLayout();
+  }
+  await applyCredentialsAndReconnect(creds);
+}
+
+async function applyCredentialsAndReconnect(creds) {
+  teardownNetwork();
+  const epoch = state.sessionEpoch;
+
+  state.sendQueue = [];
+  state.incomingTransfers.clear();
+  state.seenMsgIds.clear();
+  state.seenSignalIds.clear();
+  state.completedTransferIds.clear();
+  hideTransferBar();
+
+  state.activePinHash = creds.pinHash;
+  state.roomTopic = creds.roomTopic;
+  state.aesKey = creds.aesKey;
+  state.currentQrAuthUrl = buildAutoAuthUrl();
+
+  state.preEncodedByePacket = await encodePacket({
+    type: "BYE",
+    from: MY_CLIENT_ID,
+    device: MY_DEVICE,
+    msgId: makeId("bye"),
+    ts: Date.now()
+  });
+
+  if (epoch !== state.sessionEpoch || !state.authenticated) return;
+  startNetworkLoop(epoch);
+}
+
+// ---------------- PIN 변경 팝업 & 즉시 방 재연결 ----------------
+function hidePinChangeError() {
+  el.pinChangeError.classList.add("hidden");
+}
+
+function showPinChangeError(msg) {
+  el.pinChangeError.textContent = msg;
+  el.pinChangeError.classList.remove("hidden");
+}
+
+function openPinChangeModal() {
+  el.newPinInput.value = "";
+  el.confirmPinInput.value = "";
+  hidePinChangeError();
+  el.pinChangeModal.classList.remove("hidden");
+  el.pinChangeModal.classList.add("flex");
+  setTimeout(() => el.newPinInput.focus(), 30);
+}
+
+function closePinChangeModal() {
+  el.pinChangeModal.classList.add("hidden");
+  el.pinChangeModal.classList.remove("flex");
+  el.newPinInput.value = "";
+  el.confirmPinInput.value = "";
+  hidePinChangeError();
+}
+
+async function handlePinChangeSubmit(e) {
+  e.preventDefault();
+  if (state.isChangingPin) return;
+  const nextPin = (el.newPinInput.value || "").trim();
+  const confirmPin = (el.confirmPinInput.value || "").trim();
+
+  if (nextPin.length < PIN_MIN_LEN || nextPin.length > PIN_MAX_LEN) {
+    showPinChangeError(`새 PIN은 ${PIN_MIN_LEN}~${PIN_MAX_LEN}자로 입력해 주세요`);
+    el.newPinInput.focus();
+    return;
+  }
+  if (nextPin !== confirmPin) {
+    showPinChangeError("새 PIN이 일치하지 않습니다");
+    el.confirmPinInput.focus();
+    return;
+  }
+
+  state.isChangingPin = true;
+  try {
+    const nextCreds = await deriveCredentialsFromRawPin(nextPin);
+    if (nextCreds.pinHash === state.activePinHash) {
+      showPinChangeError("현재 사용 중인 PIN과 동일합니다");
+      return;
+    }
+
+    // 기존 방 종료 알림 전송 후 소켓 플러시 대기 → 새 PIN 암호화 방으로 즉시 전환
+    publishByeSync();
+    await new Promise(r => setTimeout(r, 40));
+
+    saveAuthToLocal(nextCreds);
+    closePinChangeModal();
+    await applyCredentialsAndReconnect(nextCreds);
+
+    // QR 모달이 열려 있었다면 새 PIN 기준으로 즉시 재렌더
+    if (!el.qrModal.classList.contains("hidden")) {
+      renderQrModalContent();
+    }
+    showToast("PIN이 변경되어 새 암호화 방에 연결되었습니다.", "success");
+  } finally {
+    state.isChangingPin = false;
+  }
 }
 
 function logout() {
@@ -1004,6 +1268,11 @@ function logout() {
   revokeAllObjectUrls();
 
   state.authenticated = false;
+  state.activePinHash = "";
+  state.currentQrAuthUrl = "";
+  state.roomTopic = "";
+  state.aesKey = null;
+  state.preEncodedByePacket = null;
   state.chatMessages = [];
   state.mediaItems = [];
   state.fileItems = [];
@@ -1013,20 +1282,26 @@ function logout() {
   state.deletedMemos = {};
   state.sendQueue = [];
   state.incomingTransfers.clear();
+  state.seenMsgIds.clear();
+  state.seenSignalIds.clear();
   state.completedTransferIds.clear();
 
   try {
+    localStorage.removeItem(LEGACY_AUTH_STORAGE_KEY);
     localStorage.removeItem(AUTH_STORAGE_KEY);
     localStorage.removeItem(MEMO_STORAGE_KEY);
     localStorage.removeItem(MEMO_DELETED_KEY);
   } catch (_) {}
 
   el.chatList.innerHTML = "";
+  el.chatInput.value = "";
+  autoResizeChatInput(el.chatInput);
   renderMediaGallery();
   renderFileTable();
   renderMemoDropdownList();
   closeMemoPopup();
   closeQrModal();
+  closePinChangeModal();
   closePreviewModal();
   hideTransferBar();
 
@@ -1034,35 +1309,7 @@ function logout() {
   showToast("로그아웃되었습니다.", "info");
 }
 
-// ---------------- AES-GCM 암호화 & 전용 토픽 파생 ----------------
-async function deriveRoomSecurity() {
-  const seed = `youtility-shoong-sync-v1-e2ee::${ALLOWED_PIN_HASH.toLowerCase()}`;
-  const topicHash = await sha256Hex("topic::" + seed);
-  state.roomTopic = `youtility/shoong-sync/v1/${topicHash.slice(0, 24)}`;
-
-  if (window.crypto && window.crypto.subtle) {
-    const keyBytes = new TextEncoder().encode("aes::" + seed);
-    const keyDigest = await crypto.subtle.digest("SHA-256", keyBytes);
-    state.aesKey = await crypto.subtle.importKey(
-      "raw",
-      keyDigest,
-      { name: "AES-GCM" },
-      false,
-      ["encrypt", "decrypt"]
-    );
-  } else {
-    state.aesKey = null;
-  }
-
-  state.preEncodedByePacket = await encodePacket({
-    type: "BYE",
-    from: MY_CLIENT_ID,
-    device: MY_DEVICE,
-    msgId: makeId("bye"),
-    ts: Date.now()
-  });
-}
-
+// ---------------- AES-GCM 패킷 암복호화 ----------------
 async function encodePacket(obj) {
   const jsonStr = JSON.stringify(obj);
   if (state.aesKey && window.crypto && window.crypto.subtle) {
@@ -1104,12 +1351,11 @@ async function decodePacket(rawBytes) {
 }
 
 // ---------------- 3중 MQTT WSS + 내 기기 자동 연결 ----------------
-async function initSecurityAndNetwork() {
-  teardownNetwork();
-  await deriveRoomSecurity();
-  spawnBrokers();
+function startNetworkLoop(epoch) {
+  spawnBrokers(epoch);
 
   state.heartbeatTimer = setInterval(() => {
+    if (epoch !== state.sessionEpoch || !state.authenticated) return;
     const now = Date.now();
     let changed = false;
     for (const [peerId, peer] of state.peers.entries()) {
@@ -1133,6 +1379,7 @@ async function initSecurityAndNetwork() {
 }
 
 function teardownNetwork() {
+  state.sessionEpoch += 1;
   if (state.heartbeatTimer) { clearInterval(state.heartbeatTimer); state.heartbeatTimer = null; }
   if (state.recoveryTimer) { clearTimeout(state.recoveryTimer); state.recoveryTimer = null; }
   for (const peer of state.peers.values()) closePeerWebRTC(peer);
@@ -1153,8 +1400,8 @@ function teardownNetwork() {
   updateConnectionStatusUI();
 }
 
-function spawnBrokers() {
-  if (!state.roomTopic) return;
+function spawnBrokers(epoch = state.sessionEpoch) {
+  if (!state.roomTopic || epoch !== state.sessionEpoch) return;
   if (typeof mqtt === "undefined") {
     el.connDot.className = "w-2 h-2 rounded-full bg-rose-500 shrink-0";
     el.connLabel.textContent = "오프라인";
@@ -1176,26 +1423,38 @@ function spawnBrokers() {
       state.clients.push(entry);
 
       client.on("connect", () => {
-        if (!state.authenticated || state.roomTopic !== currentTopic) {
+        if (epoch !== state.sessionEpoch || !state.authenticated || state.roomTopic !== currentTopic) {
           try { client.end(true); } catch (_) {}
           return;
         }
         entry.connected = true;
         client.subscribe(currentTopic, { qos: 0 }, (err) => {
-          if (err) return;
+          if (err || epoch !== state.sessionEpoch) return;
           updateConnectionStatusUI();
           announcePresence();
         });
       });
 
       client.on("message", (topic, payload) => {
-        if (topic !== state.roomTopic || !state.authenticated) return;
-        handleIncomingMqtt(payload, brokerIdx);
+        if (epoch !== state.sessionEpoch || topic !== state.roomTopic || !state.authenticated) return;
+        handleIncomingMqtt(payload, brokerIdx, epoch);
       });
 
-      client.on("offline", () => { entry.connected = false; updateConnectionStatusUI(); });
-      client.on("close",   () => { entry.connected = false; updateConnectionStatusUI(); });
-      client.on("error",   () => { entry.connected = false; updateConnectionStatusUI(); });
+      client.on("offline", () => {
+        if (epoch !== state.sessionEpoch) return;
+        entry.connected = false;
+        updateConnectionStatusUI();
+      });
+      client.on("close", () => {
+        if (epoch !== state.sessionEpoch) return;
+        entry.connected = false;
+        updateConnectionStatusUI();
+      });
+      client.on("error", () => {
+        if (epoch !== state.sessionEpoch) return;
+        entry.connected = false;
+        updateConnectionStatusUI();
+      });
     } catch (_) {
       entry.connected = false;
       state.clients.push(entry);
@@ -1206,8 +1465,10 @@ function spawnBrokers() {
 }
 
 async function publishSignal(payloadObj, preferredBrokerIdx = -1) {
+  const epoch = state.sessionEpoch;
+  const topic = state.roomTopic;
   const active = state.clients.filter(c => c.connected && c.client);
-  if (active.length === 0 || !state.roomTopic) return false;
+  if (active.length === 0 || !topic) return false;
 
   const full = {
     ...payloadObj,
@@ -1217,18 +1478,20 @@ async function publishSignal(payloadObj, preferredBrokerIdx = -1) {
     ts: payloadObj.ts || Date.now()
   };
   const encoded = await encodePacket(full);
+  if (epoch !== state.sessionEpoch || topic !== state.roomTopic) return false;
 
   if (preferredBrokerIdx >= 0 && state.clients[preferredBrokerIdx] && state.clients[preferredBrokerIdx].connected) {
     try {
-      state.clients[preferredBrokerIdx].client.publish(state.roomTopic, encoded, { qos: 0 });
+      state.clients[preferredBrokerIdx].client.publish(topic, encoded, { qos: 0 });
       return true;
     } catch (_) {}
   }
 
   let sentAny = false;
-  for (const entry of active) {
+  for (const entry of state.clients) {
+    if (!entry.connected || !entry.client) continue;
     try {
-      entry.client.publish(state.roomTopic, encoded, { qos: 0 });
+      entry.client.publish(topic, encoded, { qos: 0 });
       sentAny = true;
     } catch (_) {}
   }
@@ -1499,8 +1762,9 @@ async function handleTurboMessage(peer, rawData) {
 }
 
 // ---------------- MQTT 패킷 수신 라우터 ----------------
-async function handleIncomingMqtt(rawBytes, brokerIdx = -1) {
+async function handleIncomingMqtt(rawBytes, brokerIdx = -1, epoch = state.sessionEpoch) {
   const msg = await decodePacket(rawBytes);
+  if (epoch !== state.sessionEpoch || !state.authenticated) return;
   if (!msg || !msg.from || msg.from === MY_CLIENT_ID) return;
   if (msg.to && msg.to !== MY_CLIENT_ID) return;
 
@@ -1872,6 +2136,7 @@ async function processSendQueue() {
 }
 
 async function sendFileToPeer(peer, file, ts) {
+  const epoch = state.sessionEpoch;
   const mime = file.type || "application/octet-stream";
 
   // 경로 A: WebRTC P2P 직통 터보 (32KB Raw Binary)
@@ -1890,7 +2155,7 @@ async function sendFileToPeer(peer, file, ts) {
 
       let offset = 0;
       while (offset < file.size) {
-        if (!peer.turboReady || !peer.dc || peer.dc.readyState !== "open") {
+        if (epoch !== state.sessionEpoch || !peer.turboReady || !peer.dc || peer.dc.readyState !== "open") {
           throw new Error("TURBO_CLOSED");
         }
         if (peer.dc.bufferedAmount > TURBO_BUFFER_HIGH) {
@@ -1898,14 +2163,14 @@ async function sendFileToPeer(peer, file, ts) {
           continue;
         }
         const buf = await readBlobAsArrayBuffer(file.slice(offset, offset + TURBO_CHUNK_SIZE));
-        if (!peer.dc || peer.dc.readyState !== "open") throw new Error("TURBO_CLOSED");
+        if (epoch !== state.sessionEpoch || !peer.dc || peer.dc.readyState !== "open") throw new Error("TURBO_CLOSED");
         peer.dc.send(buf);
         offset += buf.byteLength;
         const pct = file.size > 0 ? Math.min(100, Math.round((offset / file.size) * 100)) : 100;
         showTransferBar(`P2P 전송 · ${file.name}`, pct);
       }
 
-      if (!peer.dc || peer.dc.readyState !== "open") throw new Error("TURBO_CLOSED");
+      if (epoch !== state.sessionEpoch || !peer.dc || peer.dc.readyState !== "open") throw new Error("TURBO_CLOSED");
       peer.dc.send(JSON.stringify({ cmd: "TURBO_END", id: turboId }));
 
       const ackOk = await sendControlWithAck(
@@ -1917,13 +2182,14 @@ async function sendFileToPeer(peer, file, ts) {
       if (ackOk) return true;
       throw new Error("TURBO_ACK_TIMEOUT");
     } catch (_) {
+      if (epoch !== state.sessionEpoch) return false;
       peer.turboReady = false;
       updateConnectionStatusUI();
     }
   }
 
   // 경로 B: MQTT WSS 청크 폴백 (20KB x 8배치 무결성 검증)
-  if (!state.peers.has(peer.id)) return false;
+  if (epoch !== state.sessionEpoch || !state.peers.has(peer.id)) return false;
   const transferId = makeId("mq");
   const totalChunks = file.size === 0 ? 0 : Math.ceil(file.size / MQTT_CHUNK_SIZE);
   showTransferBar(`WSS 전송 · ${file.name}`, 0);
@@ -1941,15 +2207,16 @@ async function sendFileToPeer(peer, file, ts) {
     },
     `${peer.id}:${transferId}:-1`
   );
-  if (!metaOk) return false;
+  if (!metaOk || epoch !== state.sessionEpoch) return false;
 
-  for (let winStart = 0; winStart < totalChunks && state.peers.has(peer.id); winStart += MQTT_WINDOW_SIZE) {
+  for (let winStart = 0; winStart < totalChunks && epoch === state.sessionEpoch && state.peers.has(peer.id); winStart += MQTT_WINDOW_SIZE) {
     const winEnd = Math.min(totalChunks - 1, winStart + MQTT_WINDOW_SIZE - 1);
     const cache = {};
 
-    for (let seq = winStart; seq <= winEnd && state.peers.has(peer.id); seq++) {
+    for (let seq = winStart; seq <= winEnd && epoch === state.sessionEpoch && state.peers.has(peer.id); seq++) {
       const offset = seq * MQTT_CHUNK_SIZE;
       const buf = await readBlobAsArrayBuffer(file.slice(offset, offset + MQTT_CHUNK_SIZE));
+      if (epoch !== state.sessionEpoch) return false;
       const b64 = uint8ToBase64(new Uint8Array(buf));
       cache[seq] = b64;
 
@@ -1967,13 +2234,14 @@ async function sendFileToPeer(peer, file, ts) {
     }
 
     let rounds = 0;
-    while (state.peers.has(peer.id)) {
+    while (epoch === state.sessionEpoch && state.peers.has(peer.id)) {
       const missing = await checkWindowWithAck(peer.id, transferId, winStart, winEnd);
-      if (missing === null) return false;
+      if (missing === null || epoch !== state.sessionEpoch) return false;
       if (missing.length === 0) break;
       rounds++;
       if (rounds > 6) return false;
       for (const mSeq of missing) {
+        if (epoch !== state.sessionEpoch) return false;
         if (cache[mSeq] !== undefined) {
           publishSignal({
             type: "FILE_CHUNK",
@@ -1988,7 +2256,7 @@ async function sendFileToPeer(peer, file, ts) {
     }
   }
 
-  if (!state.peers.has(peer.id)) return false;
+  if (epoch !== state.sessionEpoch || !state.peers.has(peer.id)) return false;
   return await sendControlWithAck(
     peer.id,
     { type: "FILE_END", id: transferId },
@@ -2944,9 +3212,10 @@ async function downloadSelectedItems(kind) {
 }
 
 // ---------------- 새 기기 QR 모달 ----------------
-function openQrModal() {
+function renderQrModalContent() {
   el.qrCanvasBox.innerHTML = "";
   const url = buildAutoAuthUrl();
+  state.currentQrAuthUrl = url;
   if (typeof QRCode !== "undefined") {
     new QRCode(el.qrCanvasBox, {
       text: url,
@@ -2959,6 +3228,10 @@ function openQrModal() {
   } else {
     el.qrCanvasBox.textContent = "QR 로딩 실패";
   }
+}
+
+function openQrModal() {
+  renderQrModalContent();
   el.qrModal.classList.remove("hidden");
   el.qrModal.classList.add("flex");
 }
@@ -2969,8 +3242,9 @@ function closeQrModal() {
 }
 
 async function copyAutoAuthLink() {
-  const ok = await copyTextToClipboard(buildAutoAuthUrl());
-  if (ok) showToast("자동 접속 링크 복사됨", "success");
+  const url = state.currentQrAuthUrl || buildAutoAuthUrl();
+  const ok = await copyTextToClipboard(url);
+  if (ok) showToast("자동 로그인 링크가 복사되었습니다.", "success");
 }
 
 // ---------------- 반응형 3분할 ↔ 모바일 상단 탭 전환 ----------------
@@ -3048,6 +3322,7 @@ document.addEventListener("keydown", (e) => {
     closeChatContextMenu();
     closeMemoDropdown();
     if (!el.previewModal.classList.contains("hidden")) closePreviewModal();
+    else if (!el.pinChangeModal.classList.contains("hidden")) closePinChangeModal();
     else if (!el.memoPopupOverlay.classList.contains("hidden")) closeMemoPopup();
     else if (!el.qrModal.classList.contains("hidden")) closeQrModal();
   }
@@ -3057,6 +3332,7 @@ document.addEventListener("keydown", (e) => {
 window.addEventListener("paste", (e) => {
   if (!state.authenticated) return;
   if (!el.memoPopupOverlay.classList.contains("hidden")) return;
+  if (!el.pinChangeModal.classList.contains("hidden")) return;
 
   const cd = e.clipboardData;
   if (!cd) return;
@@ -3126,6 +3402,7 @@ window.addEventListener("drop", (e) => {
 // 모바일 백그라운드 복귀 시 즉시 채널 복구
 document.addEventListener("visibilitychange", () => {
   if (document.hidden || !state.authenticated || !state.roomTopic) return;
+  const epoch = state.sessionEpoch;
   const alive = state.clients.filter(c => c.connected).length;
   if (alive === 0) {
     for (const entry of state.clients) {
@@ -3133,12 +3410,12 @@ document.addEventListener("visibilitychange", () => {
     }
     if (state.recoveryTimer) clearTimeout(state.recoveryTimer);
     state.recoveryTimer = setTimeout(() => {
-      if (state.authenticated && state.clients.filter(c => c.connected).length === 0) {
+      if (epoch === state.sessionEpoch && state.authenticated && state.clients.filter(c => c.connected).length === 0) {
         for (const entry of state.clients) {
           try { entry.client.end(true); } catch (_) {}
         }
         state.clients = [];
-        spawnBrokers();
+        spawnBrokers(epoch);
       }
     }, 2800);
   } else {
@@ -3146,30 +3423,56 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
+// 자동 로그인 링크(#auth=...) 해시 변경 즉시 반영
+window.addEventListener("hashchange", async () => {
+  const hashStr = window.location.hash || "";
+  const match = hashStr.match(/auth=([0-9a-fA-F]{64})/);
+  if (!match || !isValidPinHash(match[1])) return;
+  const nextHash = match[1].toLowerCase();
+  clearAuthHashFromUrl();
+  if (nextHash === state.activePinHash && state.authenticated) return;
+  if (state.authenticated) publishByeSync();
+  const creds = await deriveCredentialsFromPinHash(nextHash);
+  saveAuthToLocal(creds);
+  await enterAuthorizedHub(creds);
+  showToast("자동 로그인 링크로 연결되었습니다.", "success");
+});
+
+function clearAuthHashFromUrl() {
+  try {
+    window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+  } catch (_) {
+    try { window.location.hash = ""; } catch (__) {}
+  }
+}
+
 window.addEventListener("pagehide", () => {
   publishByeSync();
   revokeAllObjectUrls();
 });
 
-// ---------------- 부트스트랩 (최초 1회 인증 후 영구 자동 통과) ----------------
+// ---------------- 부트스트랩 (최초 1회 PIN/QR 인증 후 영구 자동 통과) ----------------
 (async function bootstrap() {
-  const targetHash = ALLOWED_PIN_HASH.toLowerCase();
+  // 구버전(123456 고정 해시) 캐시 즉시 무효화
+  try { localStorage.removeItem(LEGACY_AUTH_STORAGE_KEY); } catch (_) {}
 
-  // 1. 새 기기 QR 스캔(#auth=<hash>) 자동 인증 체크
+  // 1. 새 기기 QR / 자동 로그인 링크(#auth=<pinHash>) 자동 인증
   const hashStr = window.location.hash || "";
   const match = hashStr.match(/auth=([0-9a-fA-F]{64})/);
-  if (match && match[1].toLowerCase() === targetHash) {
-    try { localStorage.setItem(AUTH_STORAGE_KEY, targetHash); } catch (_) {}
-    try { window.history.replaceState({}, document.title, window.location.pathname + window.location.search); } catch (_) {}
-    await enterAuthorizedHub();
+  if (match && isValidPinHash(match[1])) {
+    const creds = await deriveCredentialsFromPinHash(match[1].toLowerCase());
+    saveAuthToLocal(creds);
+    clearAuthHashFromUrl();
+    await enterAuthorizedHub(creds);
     return;
   }
 
-  // 2. 기존 인증 캐시 확인 (잠금 화면 없이 즉시 진입)
-  let saved = "";
-  try { saved = (localStorage.getItem(AUTH_STORAGE_KEY) || "").toLowerCase(); } catch (_) {}
-  if (saved === targetHash) {
-    await enterAuthorizedHub();
+  // 2. 기존 저장된 암호화 인증 정보(SHA-256 해시 + 파생 AES-GCM JWK)로 즉시 자동 접속
+  const saved = loadAuthFromLocal();
+  if (saved) {
+    const creds = await deriveCredentialsFromPinHash(saved.pinHash, saved.keyJwk || null);
+    saveAuthToLocal(creds);
+    await enterAuthorizedHub(creds);
     return;
   }
 
