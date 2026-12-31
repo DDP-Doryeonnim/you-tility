@@ -179,7 +179,7 @@
           minlength="4"
           maxlength="20"
           autocomplete="off"
-          placeholder="PIN (4~20자)"
+          placeholder="PIN"
           oninput="hidePinError()"
           class="w-full px-4 py-3 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 text-center text-lg font-bold tracking-[0.2em] text-white placeholder:tracking-normal placeholder:font-semibold placeholder:text-slate-500 focus:outline-none transition"
         />
@@ -202,25 +202,24 @@
   <!-- ==================== 2. 메인 통합 허브 화면 ==================== -->
   <div id="appView" class="hidden flex-col app-root">
 
-    <!-- 상단 헤더 -->
-    <header class="shrink-0 min-h-[52px] px-3 sm:px-4 py-2 border-b border-slate-800/80 bg-[#090D18]/85 backdrop-blur-md flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2 sm:gap-2.5 min-w-0">
+    <!-- 상단 헤더 (모바일 로고 잘림 방지 반응형 배치) -->
+    <header class="shrink-0 px-3 sm:px-4 py-2 border-b border-slate-800/80 bg-[#090D18]/85 backdrop-blur-md flex flex-wrap sm:flex-nowrap items-center justify-between gap-y-2 gap-x-2">
+      <div class="flex items-center gap-2 shrink-0">
         <a
           href="./index.html"
           title="대시보드"
-          class="px-2.5 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700/70 text-xs font-bold text-slate-300 hover:text-white transition shrink-0"
+          class="px-2 py-1 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700/70 text-xs font-bold text-slate-300 hover:text-white transition shrink-0"
         >←</a>
-        <div class="text-sm sm:text-base font-extrabold tracking-tight truncate">
+        <div class="text-sm sm:text-base font-extrabold tracking-tight whitespace-nowrap shrink-0">
           <span class="text-[#38BDF8]">You-tility</span>
           <span class="text-[#F472B6] ml-1">슝-싱크</span>
         </div>
       </div>
 
-      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-        <!-- 연결 상태 표시 -->
+      <div class="flex items-center justify-end gap-1.5 sm:gap-2 flex-wrap sm:flex-nowrap ml-auto">
         <div
           id="connBadge"
-          class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/90 border border-slate-700/70 text-[11px] sm:text-xs font-bold text-slate-200"
+          class="flex items-center gap-1.5 px-2 py-1 rounded-full bg-slate-900/90 border border-slate-700/70 text-[11px] font-bold text-slate-200 shrink-0"
         >
           <span id="connDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
           <span id="connLabel" class="whitespace-nowrap">연결 중</span>
@@ -229,7 +228,7 @@
         <button
           type="button"
           onclick="openQrModal()"
-          class="px-2 sm:px-3 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-cyan-500/40 text-xs font-bold text-cyan-300 transition whitespace-nowrap"
+          class="px-2 sm:px-2.5 py-1 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-cyan-500/40 text-[11px] sm:text-xs font-bold text-cyan-300 transition whitespace-nowrap"
         >
           새 기기 QR
         </button>
@@ -237,7 +236,7 @@
         <button
           type="button"
           onclick="openPinChangeModal()"
-          class="px-2 sm:px-3 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-indigo-400/45 text-xs font-bold text-indigo-200 transition whitespace-nowrap"
+          class="px-2 sm:px-2.5 py-1 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-indigo-400/45 text-[11px] sm:text-xs font-bold text-indigo-200 transition whitespace-nowrap"
         >
           🔑 PIN 변경
         </button>
@@ -245,7 +244,7 @@
         <button
           type="button"
           onclick="logout()"
-          class="px-2 sm:px-3 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900/80 border border-rose-500/40 text-xs font-bold text-rose-200 transition whitespace-nowrap"
+          class="px-2 sm:px-2.5 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900/80 border border-rose-500/40 text-[11px] sm:text-xs font-bold text-rose-200 transition whitespace-nowrap"
         >
           로그아웃
         </button>
@@ -282,13 +281,8 @@
         id="panelChat"
         class="flex flex-col min-h-0 lg:rounded-2xl glass-panel overflow-hidden relative"
       >
-        <!-- 채팅 상단 바 + [메모] 드롭다운 트리거 -->
-        <div class="shrink-0 px-3.5 py-2.5 border-b border-slate-800/80 flex items-center justify-between gap-2 relative">
-          <div class="flex items-center gap-2">
-            <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
-            <h2 class="text-xs sm:text-sm font-extrabold text-slate-100">실시간 채팅 · 클립보드</h2>
-          </div>
-
+        <!-- 채팅 상단 바 ([메모] 메뉴) -->
+        <div class="shrink-0 px-3.5 py-2 border-b border-slate-800/80 flex items-center justify-end gap-2 relative">
           <div class="relative">
             <button
               type="button"
@@ -323,7 +317,7 @@
         <!-- 채팅 메시지 영역 -->
         <div id="chatList" class="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 py-3 space-y-2.5"></div>
 
-        <!-- 하단 단일 투입구 (텍스트 + Ctrl+V + 파일 첨부) -->
+        <!-- 하단 단일 투입구 -->
         <div class="shrink-0 px-3 py-2.5 safe-bottom border-t border-slate-800/80 bg-[#0A0F1C]/90 flex items-end gap-2">
           <button
             type="button"
@@ -337,7 +331,7 @@
             id="chatInput"
             rows="1"
             maxlength="100000"
-            placeholder="텍스트 입력, Ctrl+V 캡처, 파일 드롭..."
+            placeholder="메시지 입력"
             oninput="autoResizeChatInput(this)"
             onkeydown="handleChatKeydown(event)"
             class="flex-1 min-w-0 resize-none bg-slate-950/90 border border-slate-700/85 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-sm sm:text-[15px] text-white placeholder-slate-500 focus:outline-none leading-snug max-h-32 transition"
@@ -356,12 +350,12 @@
       <!-- [우측 50% · 상하 2분할 (각 25%)] -->
       <div id="panelRightWrap" class="hidden lg:grid grid-rows-2 gap-2.5 min-h-0 overflow-hidden">
 
-        <!-- [우측 상단 25%] 미디어 갤러리 (사진 · 동영상 미리보기) -->
+        <!-- [우측 상단 25%] 미디어 -->
         <section id="panelMedia" class="flex flex-col min-h-0 lg:rounded-2xl glass-panel overflow-hidden">
           <div class="shrink-0 px-3.5 py-2 border-b border-slate-800/80 flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
               <span class="w-2 h-2 rounded-full bg-pink-400 shrink-0"></span>
-              <h2 class="text-xs sm:text-sm font-extrabold text-slate-100 truncate">미디어 갤러리</h2>
+              <h2 class="text-xs sm:text-sm font-extrabold text-slate-100 truncate">미디어</h2>
               <span id="mediaCountBadge" class="text-[11px] font-mono text-slate-400">0</span>
             </div>
 
@@ -387,12 +381,12 @@
           </div>
         </section>
 
-        <!-- [우측 하단 25%] 전송 파일 목록 (문서 · 압축 · 기타) -->
+        <!-- [우측 하단 25%] 파일 -->
         <section id="panelFiles" class="flex flex-col min-h-0 lg:rounded-2xl glass-panel overflow-hidden">
           <div class="shrink-0 px-3.5 py-2 border-b border-slate-800/80 flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
               <span class="w-2 h-2 rounded-full bg-indigo-400 shrink-0"></span>
-              <h2 class="text-xs sm:text-sm font-extrabold text-slate-100 truncate">전송 파일 목록</h2>
+              <h2 class="text-xs sm:text-sm font-extrabold text-slate-100 truncate">파일</h2>
               <span id="fileCountBadge" class="text-[11px] font-mono text-slate-400">0</span>
             </div>
 
@@ -554,7 +548,7 @@
           minlength="4"
           maxlength="20"
           autocomplete="new-password"
-          placeholder="새 PIN (4~20자)"
+          placeholder="새 PIN"
           oninput="hidePinChangeError()"
           class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 text-sm font-bold text-white placeholder:font-medium placeholder:text-slate-500 focus:outline-none transition"
         />
@@ -637,11 +631,13 @@ const LEGACY_AUTH_KEYS = ["youtility_shoong_sync_auth_v1", "youtility_shoong_syn
 const AUTH_STORAGE_KEY = "youtility_shoong_sync_auth_v3";
 const MEMO_STORAGE_KEY = "youtility_shoong_sync_memos_v1";
 const MEMO_DELETED_KEY = "youtility_shoong_sync_memos_del_v1";
+const IDB_NAME = "youtility_shoong_sync_db_v1";
+const IDB_STORE = "files";
+const MAX_CHAT_HISTORY = 400;
 const GITHUB_FALLBACK_URL = "https://ddp-doryeonnim.github.io/you-tility/shoong-sync.html";
 const PIN_MIN_LEN = 4;
 const PIN_MAX_LEN = 20;
 const AUTH_RETAINED_WAIT_MS = 1500;
-const AUTO_LOGIN_FAST_WAIT_MS = 480;
 
 const WSS_BROKERS = [
   { name: "EMQX",    url: "wss://broker.emqx.io:8084/mqtt" },
@@ -727,7 +723,7 @@ const state = {
   incomingTransfers: new Map(),
 
   // 데이터 저장소 (채팅, 미디어, 파일, 독립 메모)
-  chatMessages: [],       // { id, kind:'text'|'media'|'file', text, itemId, isMine, device, ts, statusEl }
+  chatMessages: [],       // { id, kind:'text'|'media'|'file', text, itemId, isMine, device, ts }
   mediaItems: [],         // { id, name, size, mime, ext, ts, blob, url, isVideo, fromDevice }
   fileItems: [],          // { id, name, size, mime, ext, ts, blob, url, fromDevice }
   selectedMediaIds: new Set(),
@@ -977,19 +973,6 @@ function readBlobAsArrayBuffer(blob) {
   });
 }
 
-function extractFirstSafeUrl(text) {
-  if (!text) return null;
-  const match = text.match(/(?:https?:\/\/|www\.)[^\s<>"'`]+/i);
-  if (!match) return null;
-  let candidate = match[0].replace(/[.,!?;:)\]}'"’”]+$/g, "");
-  if (/^www\./i.test(candidate)) candidate = "https://" + candidate;
-  try {
-    const u = new URL(candidate);
-    if (u.protocol === "http:" || u.protocol === "https:") return u.href;
-  } catch (_) {}
-  return null;
-}
-
 async function copyTextToClipboard(text) {
   if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
     try {
@@ -1236,6 +1219,259 @@ function publishRetainedPinHash(pinHash, updatedAt = Date.now()) {
   return sentAny;
 }
 
+// ---------------- 영구 저장 엔진 (pinHash별 localStorage 채팅/메모 + IndexedDB 미디어/파일) ----------------
+function getPinStorageSuffix(pinHash = state.activePinHash) {
+  return String(pinHash || "").toLowerCase().slice(0, 16);
+}
+
+function getChatStorageKey(pinHash = state.activePinHash) {
+  return `youtility_shoong_chat_${getPinStorageSuffix(pinHash)}`;
+}
+
+function getMemoStorageKey(pinHash = state.activePinHash) {
+  return `youtility_shoong_memos_${getPinStorageSuffix(pinHash)}`;
+}
+
+function getMemoDeletedStorageKey(pinHash = state.activePinHash) {
+  return `youtility_shoong_memos_del_${getPinStorageSuffix(pinHash)}`;
+}
+
+let idbInstancePromise = null;
+
+function idbOpen() {
+  if (typeof indexedDB === "undefined") return Promise.resolve(null);
+  if (idbInstancePromise) return idbInstancePromise;
+  idbInstancePromise = new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = (ev) => {
+        const db = ev.target.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) {
+          const store = db.createObjectStore(IDB_STORE, { keyPath: "id" });
+          store.createIndex("by_pin", "pinHash", { unique: false });
+        }
+      };
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onclose = () => { idbInstancePromise = null; };
+        resolve(db);
+      };
+      req.onerror = () => { idbInstancePromise = null; resolve(null); };
+      req.onblocked = () => { idbInstancePromise = null; resolve(null); };
+    } catch (_) {
+      idbInstancePromise = null;
+      resolve(null);
+    }
+  });
+  return idbInstancePromise;
+}
+
+async function idbPutRecord(record) {
+  const db = await idbOpen();
+  if (!db) return false;
+
+  const tryWrite = (payload) => new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      tx.objectStore(IDB_STORE).put(payload);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    } catch (_) {
+      resolve(false);
+    }
+  });
+
+  // 1차: Blob 직접 저장
+  if (await tryWrite(record)) return true;
+
+  // 2차(iOS Safari 구버전/모바일 폴백): Blob -> ArrayBuffer 변환 후 재시도
+  if (record.blob) {
+    try {
+      const buffer = await readBlobAsArrayBuffer(record.blob);
+      const { blob, ...rest } = record;
+      return await tryWrite({ ...rest, buffer });
+    } catch (_) {}
+  }
+  return false;
+}
+
+async function idbGetFilesByPin(pinHash) {
+  const db = await idbOpen();
+  if (!db || !pinHash) return [];
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, "readonly");
+      const idx = tx.objectStore(IDB_STORE).index("by_pin");
+      const req = idx.getAll(pinHash);
+      req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+      req.onerror = () => resolve([]);
+    } catch (_) {
+      resolve([]);
+    }
+  });
+}
+
+async function idbDeleteFile(id) {
+  const db = await idbOpen();
+  if (!db || !id) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      tx.objectStore(IDB_STORE).delete(id);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    } catch (_) {
+      resolve(false);
+    }
+  });
+}
+
+async function idbClearByPin(pinHash) {
+  const db = await idbOpen();
+  if (!db || !pinHash) return false;
+  const rows = await idbGetFilesByPin(pinHash);
+  if (rows.length === 0) return true;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(IDB_STORE, "readwrite");
+      const store = tx.objectStore(IDB_STORE);
+      rows.forEach(r => store.delete(r.id));
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+      tx.onabort = () => resolve(false);
+    } catch (_) {
+      resolve(false);
+    }
+  });
+}
+
+async function idbMigratePin(oldPinHash, newPinHash) {
+  if (!oldPinHash || !newPinHash || oldPinHash === newPinHash) return;
+  const rows = await idbGetFilesByPin(oldPinHash);
+  for (const r of rows) {
+    await idbPutRecord({ ...r, pinHash: newPinHash });
+  }
+}
+
+function persistChatToLocal(pinHash = state.activePinHash) {
+  if (!pinHash) return;
+  const key = getChatStorageKey(pinHash);
+  let list = state.chatMessages.slice(-MAX_CHAT_HISTORY).map((m) => {
+    if (m.kind === "text") {
+      return { id: m.id, kind: "text", text: m.text, isMine: m.isMine, device: m.device, ts: m.ts };
+    }
+    return {
+      id: m.id,
+      kind: m.kind,
+      itemId: m.itemId,
+      name: m.name,
+      size: m.size,
+      ext: m.ext,
+      isVideo: Boolean(m.isVideo),
+      isMine: m.isMine,
+      device: m.device,
+      ts: m.ts
+    };
+  });
+
+  // localStorage 용량 초과(QuotaExceededError) 시 오래된 메시지부터 단계적 트리밍
+  while (list.length > 0) {
+    try {
+      localStorage.setItem(key, JSON.stringify(list));
+      return;
+    } catch (_) {
+      list = list.slice(Math.max(1, Math.floor(list.length / 4)));
+    }
+  }
+  try { localStorage.setItem(key, "[]"); } catch (_) {}
+}
+
+async function restorePinWorkspace(pinHash) {
+  if (!pinHash) return;
+  const epoch = state.sessionEpoch;
+
+  // 기존 화면 메모리 정리
+  revokeAllObjectUrls();
+  state.chatMessages = [];
+  state.mediaItems = [];
+  state.fileItems = [];
+  state.selectedMediaIds.clear();
+  state.selectedFileIds.clear();
+  el.chatList.innerHTML = "";
+
+  // 1. 메모 복원 (pinHash별)
+  loadMemosFromLocal(pinHash);
+  renderMemoDropdownList();
+
+  // 2. IndexedDB 미디어·파일 복원
+  const savedFiles = await idbGetFilesByPin(pinHash);
+  if (epoch !== state.sessionEpoch || !state.authenticated) return;
+
+  savedFiles.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  for (const rec of savedFiles) {
+    let blob = rec.blob;
+    if (!blob && rec.buffer) {
+      try { blob = new Blob([rec.buffer], { type: rec.mime || "application/octet-stream" }); } catch (_) {}
+    }
+    if (!blob) continue;
+    let url = "";
+    try { url = URL.createObjectURL(blob); } catch (_) { continue; }
+    const item = {
+      id: rec.id,
+      name: rec.name,
+      size: rec.size,
+      mime: rec.mime || "application/octet-stream",
+      ext: rec.ext || getFileExt(rec.name, rec.mime),
+      ts: rec.ts || Date.now(),
+      blob,
+      url,
+      isVideo: Boolean(rec.isVideo),
+      fromDevice: rec.fromDevice || "나"
+    };
+    if (rec.category === "media") state.mediaItems.push(item);
+    else state.fileItems.push(item);
+  }
+  renderMediaGallery();
+  renderFileTable();
+
+  // 3. 채팅 내역 복원 (localStorage)
+  let savedChat = [];
+  try {
+    const raw = JSON.parse(localStorage.getItem(getChatStorageKey(pinHash)) || "[]");
+    if (Array.isArray(raw)) savedChat = raw;
+  } catch (_) {}
+
+  for (const m of savedChat) {
+    if (!m || !m.kind) continue;
+    if (m.kind === "text" && typeof m.text === "string") {
+      appendChatTextBubble({
+        id: m.id || makeId("txt"),
+        text: m.text,
+        isMine: Boolean(m.isMine),
+        device: m.device || "내 기기",
+        ts: m.ts || Date.now()
+      }, false);
+    } else if (m.kind === "media" || m.kind === "file") {
+      appendChatFileRecord({
+        item: {
+          id: m.itemId,
+          name: m.name || "파일",
+          size: Number(m.size) || 0,
+          ext: m.ext || "file",
+          isVideo: Boolean(m.isVideo),
+          ts: m.ts || Date.now(),
+          fromDevice: m.isMine ? "나" : (m.device || "내 기기")
+        },
+        category: m.kind,
+        isMine: Boolean(m.isMine)
+      }, false, m.id);
+    }
+  }
+  el.chatList.scrollTop = el.chatList.scrollHeight;
+}
+
 function handleIncomingRetainedAuth(rawBytes) {
   let parsed = null;
   try {
@@ -1259,9 +1495,9 @@ function handleIncomingRetainedAuth(rawBytes) {
     }, 250);
   }
 
-  // 이미 자동/수동 로그인된 기기에서 다른 기기가 PIN을 변경한 경우 즉시 잠금 처리
+  // 이미 로그인된 상태: 브로커에 *더 최신의 다른 pinHash*가 명시적으로 존재할 때만 잠금 화면 전환
   if (state.authenticated && state.activePinHash && state.remoteAuth.pinHash !== state.activePinHash) {
-    if (state.remoteAuth.updatedAt > state.localAuthUpdatedAt || !state.pendingRetainedAuth) {
+    if (state.remoteAuth.updatedAt > state.localAuthUpdatedAt) {
       forceLockDueToRemotePinChange();
     }
   }
@@ -1368,20 +1604,44 @@ async function handlePinSubmit(e) {
   }
 }
 
-async function enterAuthorizedHub(creds) {
+async function enterAuthorizedHub(creds, shouldRestore = true) {
   if (!creds || !isValidHex64(creds.pinSecret) || !isValidHex64(creds.pinHash)) {
     showLockScreen();
     return;
   }
-  const firstEntry = !state.authenticated;
+  const prevPinHash = state.activePinHash;
   state.authenticated = true;
   showMainApp();
-  if (firstEntry) {
-    loadMemosFromLocal();
-    renderMemoDropdownList();
-    applyResponsiveLayout();
+  applyResponsiveLayout();
+
+  // 1. 방 전환 전 activePinHash 설정 및 로컬 데이터(채팅·메모·IndexedDB) 먼저 복원
+  const prevTopic = state.roomTopic;
+  resetRoomSession(prevTopic);
+  const epoch = state.sessionEpoch;
+
+  state.activePinSecret = creds.pinSecret;
+  state.activePinHash = creds.pinHash;
+  state.roomTopic = creds.roomTopic;
+  state.aesKey = creds.aesKey;
+  state.currentQrAuthUrl = buildAutoAuthUrl();
+
+  if (shouldRestore || prevPinHash !== creds.pinHash) {
+    await restorePinWorkspace(creds.pinHash);
   }
-  await applyCredentialsAndSwitchRoom(creds);
+  if (epoch !== state.sessionEpoch || !state.authenticated) return;
+
+  state.preEncodedByePacket = await encodePacket({
+    type: "BYE",
+    from: MY_CLIENT_ID,
+    device: MY_DEVICE,
+    msgId: makeId("bye"),
+    ts: Date.now()
+  });
+
+  if (epoch !== state.sessionEpoch || !state.authenticated) return;
+  initBrokerPool();
+  syncBrokerRoomSubscriptions(epoch);
+  startHeartbeatLoop(epoch);
 }
 
 async function applyCredentialsAndSwitchRoom(creds) {
@@ -1462,6 +1722,7 @@ async function handlePinChangeSubmit(e) {
     }
 
     // 1. 기존 방 종료 알림 전송 후 소켓 플러시 대기
+    const oldPinHash = state.activePinHash;
     publishByeSync();
     await new Promise(r => setTimeout(r, 40));
 
@@ -1470,12 +1731,24 @@ async function handlePinChangeSubmit(e) {
     saveAuthToLocal(nextCreds, now);
     publishRetainedPinHash(nextCreds.pinHash, now);
 
+    // 3. 기존 PIN에 보관된 채팅·메모·IndexedDB 데이터를 새 PIN 네임스페이스로 안전 이전 후 구 키 정리
+    persistChatToLocal(nextCreds.pinHash);
+    persistMemosToLocal(nextCreds.pinHash);
+    await idbMigratePin(oldPinHash, nextCreds.pinHash);
+    if (oldPinHash && oldPinHash !== nextCreds.pinHash) {
+      try {
+        localStorage.removeItem(getChatStorageKey(oldPinHash));
+        localStorage.removeItem(getMemoStorageKey(oldPinHash));
+        localStorage.removeItem(getMemoDeletedStorageKey(oldPinHash));
+      } catch (_) {}
+    }
+
     closePinChangeModal();
 
-    // 3. 새 PIN 기반 방 토픽 및 AES-GCM 암호화 키로 즉시 재연결
+    // 4. 새 PIN 기반 방 토픽 및 AES-GCM 암호화 키로 즉시 재연결
     await applyCredentialsAndSwitchRoom(nextCreds);
 
-    // 4. [새 기기 QR] 모달이 열려 있었다면 새 PIN 기준으로 즉시 재렌더
+    // 5. [새 기기 QR] 모달이 열려 있었다면 새 PIN 기준으로 즉시 재렌더
     if (!el.qrModal.classList.contains("hidden")) {
       renderQrModalContent();
     }
@@ -1525,13 +1798,22 @@ function resetAuthenticatedSessionUI() {
 }
 
 function logout() {
+  const closingPinHash = state.activePinHash;
   state.pendingRetainedAuth = null;
   resetAuthenticatedSessionUI();
   removeAuthFromLocal();
   try {
+    if (closingPinHash) {
+      localStorage.removeItem(getChatStorageKey(closingPinHash));
+      localStorage.removeItem(getMemoStorageKey(closingPinHash));
+      localStorage.removeItem(getMemoDeletedStorageKey(closingPinHash));
+    }
     localStorage.removeItem(MEMO_STORAGE_KEY);
     localStorage.removeItem(MEMO_DELETED_KEY);
   } catch (_) {}
+  if (closingPinHash) {
+    idbClearByPin(closingPinHash);
+  }
 
   showLockScreen();
   showToast("로그아웃되었습니다.", "info");
@@ -2195,11 +2477,6 @@ async function handleIncomingMqtt(rawBytes, brokerIdx = -1, epoch = state.sessio
           clearTimeout(pending.timer);
           state.pendingChatAcks.delete(msg.ackId);
         }
-        const entry = state.chatMessages.find(m => m.id === msg.ackId);
-        if (entry && entry.statusEl) {
-          entry.statusEl.textContent = "✓";
-          entry.statusEl.className = "text-[10px] font-bold text-cyan-400";
-        }
       }
       break;
     }
@@ -2586,7 +2863,7 @@ function hideTransferBar() {
   el.transferBar.classList.add("hidden");
 }
 
-// ---------------- 파일 분기 등록 (채팅 기록 + 미디어 갤러리 / 파일 목록) ----------------
+// ---------------- 파일 분기 등록 (채팅 기록 + 미디어/파일 목록 + IndexedDB 영구 저장) ----------------
 function registerSyncedFile({ name, size, mime, blob, ts, isMine, device }) {
   const { category, isVideo, ext } = classifyFileKind(name, mime);
   const url = URL.createObjectURL(blob);
@@ -2611,7 +2888,45 @@ function registerSyncedFile({ name, size, mime, blob, ts, isMine, device }) {
     renderFileTable();
   }
 
-  appendChatFileRecord({ item, category, isMine });
+  // IndexedDB 영구 보관 (pinHash별)
+  if (state.activePinHash) {
+    idbPutRecord({
+      id: item.id,
+      pinHash: state.activePinHash,
+      category,
+      name: item.name,
+      size: item.size,
+      mime: item.mime,
+      ext: item.ext,
+      ts: item.ts,
+      isVideo: item.isVideo,
+      fromDevice: item.fromDevice,
+      blob: item.blob
+    });
+  }
+
+  appendChatFileRecord({ item, category, isMine }, true);
+}
+
+async function deleteSyncedItem(category, itemId) {
+  const list = category === "media" ? state.mediaItems : state.fileItems;
+  const idx = list.findIndex(i => i.id === itemId);
+  if (idx === -1) return;
+  const [removed] = list.splice(idx, 1);
+  try { URL.revokeObjectURL(removed.url); } catch (_) {}
+
+  if (category === "media") {
+    state.selectedMediaIds.delete(itemId);
+    renderMediaGallery();
+  } else {
+    state.selectedFileIds.delete(itemId);
+    renderFileTable();
+  }
+
+  if (state.activePreviewItemId === itemId) {
+    closePreviewModal();
+  }
+  await idbDeleteFile(itemId);
 }
 
 function revokeAllObjectUrls() {
@@ -2690,7 +3005,46 @@ async function sendChatText() {
   if (!IS_MOBILE) el.chatInput.focus();
 }
 
-function appendChatTextBubble({ id, text, isMine, device, ts }) {
+function renderTextWithSafeLinks(container, text) {
+  const regex = /(?:https?:\/\/|www\.)[^\s<>"'`]+/gi;
+  let lastIdx = 0;
+  let match;
+  while ((match = regex.exec(text)) !== null) {
+    const start = match.index;
+    if (start > lastIdx) {
+      container.appendChild(document.createTextNode(text.slice(lastIdx, start)));
+    }
+    const rawMatched = match[0];
+    const trimmed = rawMatched.replace(/[.,!?;:)\]}'"’”]+$/g, "");
+    const trailing = rawMatched.slice(trimmed.length);
+    const candidate = /^www\./i.test(trimmed) ? "https://" + trimmed : trimmed;
+
+    let safeHref = null;
+    try {
+      const u = new URL(candidate);
+      if (u.protocol === "http:" || u.protocol === "https:") safeHref = u.href;
+    } catch (_) {}
+
+    if (safeHref) {
+      const a = document.createElement("a");
+      a.href = safeHref;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.className = "text-cyan-300 underline decoration-cyan-400/60 hover:text-cyan-200 break-all";
+      a.textContent = trimmed;
+      container.appendChild(a);
+    } else {
+      container.appendChild(document.createTextNode(trimmed));
+    }
+    if (trailing) container.appendChild(document.createTextNode(trailing));
+    lastIdx = regex.lastIndex;
+  }
+  if (lastIdx < text.length) {
+    container.appendChild(document.createTextNode(text.slice(lastIdx)));
+  }
+}
+
+function appendChatTextBubble({ id, text, isMine, device, ts }, shouldPersist = true) {
   const wrapper = document.createElement("div");
   wrapper.className = `msg-pop flex flex-col ${isMine ? "items-end" : "items-start"}`;
 
@@ -2706,58 +3060,21 @@ function appendChatTextBubble({ id, text, isMine, device, ts }) {
 
   const body = document.createElement("div");
   body.className = "text-sm text-slate-100 whitespace-pre-wrap break-words leading-relaxed select-text";
-  body.textContent = text;
+  renderTextWithSafeLinks(body, text);
   bubble.appendChild(body);
 
-  const foot = document.createElement("div");
-  foot.className = "mt-2 pt-1.5 border-t border-white/10 flex items-center justify-between gap-2";
-
-  const statusEl = document.createElement("span");
-  statusEl.className = "text-[10px] font-bold text-slate-500";
-  statusEl.textContent = isMine ? (state.peers.size > 0 ? "전송" : "로컬") : "";
-  foot.appendChild(statusEl);
-
-  const actions = document.createElement("div");
-  actions.className = "flex items-center gap-1.5 shrink-0";
-
-  const safeUrl = extractFirstSafeUrl(text);
-  if (safeUrl) {
-    const a = document.createElement("a");
-    a.href = safeUrl;
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
-    a.className = "px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-600/70 text-[11px] font-extrabold text-cyan-300 transition";
-    a.textContent = "열기";
-    actions.appendChild(a);
-  }
-
-  const copyBtn = document.createElement("button");
-  copyBtn.type = "button";
-  copyBtn.className = "px-2 py-0.5 rounded-md bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/45 text-[11px] font-extrabold text-cyan-100 transition";
-  copyBtn.textContent = "복사";
-  copyBtn.addEventListener("click", async () => {
-    const ok = await copyTextToClipboard(text);
-    if (ok) {
-      copyBtn.textContent = "복사됨";
-      setTimeout(() => { copyBtn.textContent = "복사"; }, 1300);
-    }
-  });
-  actions.appendChild(copyBtn);
-
-  foot.appendChild(actions);
-  bubble.appendChild(foot);
-
-  // 우클릭(PC) 및 길게 누르기(모바일) → 컨텍스트 메뉴([메모로 저장])
+  // 우클릭(PC) 및 길게 누르기(모바일) → 컨텍스트 메뉴([메모로 저장] / [복사])
   attachBubbleContextTrigger(bubble, text);
 
   wrapper.appendChild(bubble);
   el.chatList.appendChild(wrapper);
   el.chatList.scrollTop = el.chatList.scrollHeight;
 
-  state.chatMessages.push({ id, kind: "text", text, isMine, device, ts, statusEl });
+  state.chatMessages.push({ id, kind: "text", text, isMine, device, ts });
+  if (shouldPersist) persistChatToLocal();
 }
 
-function appendChatFileRecord({ item, category, isMine }) {
+function appendChatFileRecord({ item, category, isMine }, shouldPersist = true, existingRecordId = null) {
   const wrapper = document.createElement("div");
   wrapper.className = `msg-pop flex flex-col ${isMine ? "items-end" : "items-start"}`;
 
@@ -2795,6 +3112,20 @@ function appendChatFileRecord({ item, category, isMine }) {
 
   el.chatList.appendChild(wrapper);
   el.chatList.scrollTop = el.chatList.scrollHeight;
+
+  state.chatMessages.push({
+    id: existingRecordId || makeId("frec"),
+    kind: category,
+    itemId: item.id,
+    name: item.name,
+    size: item.size,
+    ext: item.ext,
+    isVideo: Boolean(item.isVideo),
+    isMine: Boolean(isMine),
+    device: item.fromDevice,
+    ts: item.ts
+  });
+  if (shouldPersist) persistChatToLocal();
 }
 
 // ---------------- 컨텍스트 메뉴 (우클릭 / 모바일 롱프레스) ----------------
@@ -2882,26 +3213,40 @@ async function copyContextMsg() {
   if (ok) showToast("복사되었습니다.", "success");
 }
 
-// ---------------- 독립 메모장 (리스트 드롭다운 + 2배 크기 리사이즈 팝업 + 실시간 동기화) ----------------
-function loadMemosFromLocal() {
+// ---------------- 독립 메모장 (pinHash별 localStorage 영구 저장 + 실시간 동기화) ----------------
+function loadMemosFromLocal(pinHash = state.activePinHash) {
+  const mKey = pinHash ? getMemoStorageKey(pinHash) : MEMO_STORAGE_KEY;
+  const dKey = pinHash ? getMemoDeletedStorageKey(pinHash) : MEMO_DELETED_KEY;
   try {
-    const raw = JSON.parse(localStorage.getItem(MEMO_STORAGE_KEY) || "[]");
+    let rawStr = localStorage.getItem(mKey);
+    // 구버전 공용 키 데이터가 있고 신규 키가 비어 있으면 1회 마이그레이션
+    if (!rawStr && mKey !== MEMO_STORAGE_KEY) {
+      const legacy = localStorage.getItem(MEMO_STORAGE_KEY);
+      if (legacy) {
+        rawStr = legacy;
+        try { localStorage.setItem(mKey, legacy); } catch (_) {}
+      }
+    }
+    const raw = JSON.parse(rawStr || "[]");
     state.memos = Array.isArray(raw) ? raw.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)) : [];
   } catch (_) {
     state.memos = [];
   }
   try {
-    const del = JSON.parse(localStorage.getItem(MEMO_DELETED_KEY) || "{}");
+    const delStr = localStorage.getItem(dKey) || (dKey !== MEMO_DELETED_KEY ? localStorage.getItem(MEMO_DELETED_KEY) : null);
+    const del = JSON.parse(delStr || "{}");
     state.deletedMemos = del && typeof del === "object" ? del : {};
   } catch (_) {
     state.deletedMemos = {};
   }
 }
 
-function persistMemosToLocal() {
+function persistMemosToLocal(pinHash = state.activePinHash) {
+  const mKey = pinHash ? getMemoStorageKey(pinHash) : MEMO_STORAGE_KEY;
+  const dKey = pinHash ? getMemoDeletedStorageKey(pinHash) : MEMO_DELETED_KEY;
   try {
-    localStorage.setItem(MEMO_STORAGE_KEY, JSON.stringify(state.memos));
-    localStorage.setItem(MEMO_DELETED_KEY, JSON.stringify(state.deletedMemos));
+    localStorage.setItem(mKey, JSON.stringify(state.memos));
+    localStorage.setItem(dKey, JSON.stringify(state.deletedMemos));
   } catch (_) {}
 }
 
@@ -3134,6 +3479,18 @@ function renderMediaGallery() {
     chkWrap.appendChild(chk);
     tile.appendChild(chkWrap);
 
+    // 우상단 개별 삭제 버튼
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.title = "삭제";
+    delBtn.className = "absolute top-1.5 right-1.5 z-10 w-6 h-6 rounded-md bg-slate-950/75 hover:bg-rose-600/90 border border-slate-600/80 text-[11px] font-bold text-slate-300 hover:text-white flex items-center justify-center sm:opacity-0 sm:group-hover:opacity-100 transition";
+    delBtn.textContent = "✕";
+    delBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      deleteSyncedItem("media", item.id);
+    });
+    tile.appendChild(delBtn);
+
     // 하단 메타 (시간 + 확장자)
     const overlay = document.createElement("div");
     overlay.className = "absolute inset-x-0 bottom-0 px-2 py-1 bg-gradient-to-t from-slate-950/95 via-slate-950/60 to-transparent flex items-center justify-between text-[10px] font-bold pointer-events-none";
@@ -3243,6 +3600,14 @@ function renderFileTable() {
     saveBtn.addEventListener("click", () => triggerSingleDownload(item));
     actWrap.appendChild(saveBtn);
 
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.title = "삭제";
+    delBtn.className = "px-1.5 py-0.5 rounded bg-slate-800 hover:bg-rose-900/90 border border-slate-700 hover:border-rose-500/50 text-[11px] font-bold text-slate-400 hover:text-rose-200 transition";
+    delBtn.textContent = "✕";
+    delBtn.addEventListener("click", () => deleteSyncedItem("file", item.id));
+    actWrap.appendChild(delBtn);
+
     tdAct.appendChild(actWrap);
 
     tr.appendChild(tdChk);
@@ -3280,7 +3645,10 @@ function syncSelectionControls(kind) {
 // ---------------- 즉시 미리보기 (라이트박스 / PDF / 텍스트 / 오디오) ----------------
 function openMediaLightbox(itemId) {
   const item = state.mediaItems.find(i => i.id === itemId);
-  if (!item) return;
+  if (!item) {
+    showToast("삭제된 미디어입니다.", "warn");
+    return;
+  }
 
   state.activePreviewItemId = item.id;
   state.previewTextContent = "";
@@ -3312,7 +3680,10 @@ function openMediaLightbox(itemId) {
 
 async function openFilePreviewOrDownload(itemId) {
   const item = state.fileItems.find(i => i.id === itemId);
-  if (!item) return;
+  if (!item) {
+    showToast("삭제된 파일입니다.", "warn");
+    return;
+  }
 
   const mode = getPreviewMode(item);
   if (mode === "none") {
@@ -3782,11 +4153,11 @@ window.addEventListener("pagehide", () => {
   revokeAllObjectUrls();
 });
 
-// ---------------- 부트스트랩 (MQTT Retained 검증 + 0.5초 자동 입장) ----------------
+// ---------------- 부트스트랩 (localStorage 0초 즉시 자동 로그인 + 백그라운드 Retained 검증) ----------------
 (async function bootstrap() {
   clearLegacyAuthStorage();
 
-  // 페이지 로드 즉시 3중 MQTT 브로커 연결 & auth 토픽 구독 시작 (최대 1.5초 retained 수신)
+  // 페이지 로드 즉시 백그라운드 3중 MQTT 브로커 연결 & auth 토픽 구독 시작
   startRetainedAuthCheckWindow();
   initBrokerPool();
 
@@ -3800,44 +4171,36 @@ window.addEventListener("pagehide", () => {
     return;
   }
 
-  // 2. 기존 저장된 localStorage 인증 확인 → 0.5초 내 빠른 검증 후 잠금 화면 없이 즉시 자동 입장
+  // 2. localStorage에 저장된 인증 정보가 있으면 MQTT 대기 없이 0초 만에 즉시 메인 화면 진입
   const saved = loadAuthFromLocal();
   if (saved) {
-    // 최대 480ms 동안 브로커 retained 수신을 빠르게 확인 (불일치 즉시 차단, 일치 즉시 입장)
-    await new Promise((resolve) => {
-      const fastTimer = setTimeout(resolve, AUTO_LOGIN_FAST_WAIT_MS);
-      waitForAuthCheckDone().then(() => {
-        clearTimeout(fastTimer);
-        resolve();
-      });
-    });
-
-    // 브로커의 최신 PIN과 다르면 자동 로그인 해제 및 잠금 화면 표시
-    if (state.remoteAuth && state.remoteAuth.pinHash !== saved.pinHash) {
-      removeAuthFromLocal();
-      showLockScreen("다른 기기에서 PIN이 변경되었습니다");
-      return;
-    }
-
+    showMainApp();
+    applyResponsiveLayout();
     const creds = await deriveCredentialsFromPinSecret(saved.pinSecret, saved.keyJwk || null);
-    const ts = state.remoteAuth ? state.remoteAuth.updatedAt : (saved.updatedAt || Date.now());
-    saveAuthToLocal(creds, ts);
-    await enterAuthorizedHub(creds);
+    state.localAuthUpdatedAt = saved.updatedAt || Date.now();
+    await enterAuthorizedHub(creds, true);
 
-    // 1.5초 retained 확인 최종 완료 시: 불일치면 즉시 잠금, 브로커에 없으면 retain: true 자동 복구 재발행
+    // 백그라운드 retained 확인 완료 후:
+    // - 명시적으로 더 최신의 다른 pinHash가 있을 때만 잠금 전환
+    // - 브로커 미응답/지연/오프라인 시 절대 로그아웃 금지, 브로커에 없으면 자동 복구 발행
     waitForAuthCheckDone().then(() => {
       if (!state.authenticated || state.activePinHash !== creds.pinHash) return;
       if (state.remoteAuth && state.remoteAuth.pinHash !== creds.pinHash) {
-        forceLockDueToRemotePinChange();
-      } else {
-        const recoverTs = state.remoteAuth ? state.remoteAuth.updatedAt : ts;
+        if (state.remoteAuth.updatedAt > state.localAuthUpdatedAt) {
+          forceLockDueToRemotePinChange();
+        } else if (state.connectedBrokerCount > 0) {
+          publishRetainedPinHash(creds.pinHash, state.localAuthUpdatedAt);
+        }
+      } else if (state.connectedBrokerCount > 0) {
+        const recoverTs = state.remoteAuth ? Math.max(state.remoteAuth.updatedAt, state.localAuthUpdatedAt) : state.localAuthUpdatedAt;
+        if (recoverTs > state.localAuthUpdatedAt) saveAuthToLocal(creds, recoverTs);
         publishRetainedPinHash(creds.pinHash, recoverTs);
       }
     });
     return;
   }
 
-  // 3. 미인증 기기 → 잠금 화면 즉시 표시 (백그라운드에서 최대 1.5초 retained 조회 완료 대기)
+  // 3. 미인증 기기 → 잠금 화면 표시
   showLockScreen();
 })();
 </script>
