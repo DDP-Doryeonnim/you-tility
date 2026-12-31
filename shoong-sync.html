@@ -348,10 +348,15 @@
       flex-shrink: 0;
     }
 
+    .refresh-glyph {
+      display: inline-block;
+      line-height: 1;
+    }
+
     @keyframes spin {
       to { transform: rotate(360deg); }
     }
-    .spinning {
+    .spinning .refresh-glyph {
       animation: spin 0.8s linear infinite;
     }
 
@@ -1051,7 +1056,7 @@
         <a href="./index.html" class="back-link" title="대시보드">←</a>
         <span class="brand-name">슝-싱크</span>
         <span id="syncDot" class="sync-dot"></span>
-        <button type="button" id="refreshBtn" class="hdr-icon-btn" title="동기화">↻</button>
+        <button type="button" id="refreshBtn" class="hdr-icon-btn" title="동기화"><span class="refresh-glyph">↻</span></button>
         <button type="button" id="memoBtn" class="hdr-memo-btn">메모</button>
 
         <div id="memoDropdown" class="hidden">
