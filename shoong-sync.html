@@ -183,8 +183,12 @@
           oninput="hidePinError()"
           class="w-full px-4 py-3 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 text-center text-lg font-bold tracking-[0.2em] text-white placeholder:tracking-normal placeholder:font-semibold placeholder:text-slate-500 focus:outline-none transition"
         />
-        <div id="pinError" class="hidden text-xs font-bold text-rose-400">PIN은 4~20자로 입력해 주세요</div>
-        <button type="submit" class="btn-neon w-full py-3 rounded-xl text-sm font-extrabold shadow-lg">
+        <div id="authCheckStatus" class="hidden text-[11px] font-bold text-cyan-300/90 items-center justify-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping"></span>
+          <span>PIN 확인 중...</span>
+        </div>
+        <div id="pinError" class="hidden text-xs font-bold text-rose-400">PIN이 일치하지 않습니다</div>
+        <button id="pinSubmitBtn" type="submit" class="btn-neon w-full py-3 rounded-xl text-sm font-extrabold shadow-lg">
           잠금 해제
         </button>
       </form>
@@ -622,19 +626,22 @@
 <script>
 /* ============================================================================
  *  You-tility 슝-싱크 (shoong-sync.html)
- *  - 동적 PIN 인증: 입력 PIN → SHA-256 전용 방 주소 + AES-GCM 암호화 키 파생
- *  - 원문 PIN 미저장: SHA-256 해시 + 파생 AES-GCM JWK만 localStorage 보관
+ *  - 서버리스 PIN 인증: 3중 MQTT WSS Retained 해시 저장·엄격 검증 + UI PIN 변경
+ *  - 보안 설계: 순수 JS SHA-256 단방향 파생 (pinSecret -> pinHash / roomTopic / AES-GCM)
  *  - 통신 엔진: 3중 MQTT WSS(EMQX · HiveMQ · Eclipse) + WebRTC P2P 터보 + AES-GCM
  *  - 기능 통합: 실시간 채팅/클립보드 · 미디어 갤러리 · 파일 목록 · 독립 메모장
  * ============================================================================ */
 
-const LEGACY_AUTH_STORAGE_KEY = "youtility_shoong_sync_auth_v1";
-const AUTH_STORAGE_KEY = "youtility_shoong_sync_auth_v2";
+const AUTH_RETAINED_TOPIC = "youtility/shoong-sync/ddp-doryeonnim/auth-pin-v1";
+const LEGACY_AUTH_KEYS = ["youtility_shoong_sync_auth_v1", "youtility_shoong_sync_auth_v2"];
+const AUTH_STORAGE_KEY = "youtility_shoong_sync_auth_v3";
 const MEMO_STORAGE_KEY = "youtility_shoong_sync_memos_v1";
 const MEMO_DELETED_KEY = "youtility_shoong_sync_memos_del_v1";
 const GITHUB_FALLBACK_URL = "https://ddp-doryeonnim.github.io/you-tility/shoong-sync.html";
 const PIN_MIN_LEN = 4;
 const PIN_MAX_LEN = 20;
+const AUTH_RETAINED_WAIT_MS = 1500;
+const AUTO_LOGIN_FAST_WAIT_MS = 480;
 
 const WSS_BROKERS = [
   { name: "EMQX",    url: "wss://broker.emqx.io:8084/mqtt" },
@@ -678,11 +685,23 @@ const state = {
   authenticated: false,
   sessionEpoch: 0,
   isChangingPin: false,
+  isSubmittingPin: false,
+  activePinSecret: "",
   activePinHash: "",
+  localAuthUpdatedAt: 0,
   currentQrAuthUrl: "",
   roomTopic: "",
   aesKey: null,
   preEncodedByePacket: null,
+
+  // MQTT Retained PIN 저장·검증 상태
+  remoteAuth: null,         // { pinHash, updatedAt }
+  pendingRetainedAuth: null,// { pinHash, updatedAt } (미연결 브로커 지연 동기화용)
+  authCheckDone: false,
+  authCheckWaiters: [],
+  authCheckHardTimer: null,
+  authCheckSettleTimer: null,
+  brokerPoolStarted: false,
 
   // 3중 MQTT WSS
   clients: [],
@@ -733,6 +752,8 @@ const el = {
   appView: document.getElementById("appView"),
   pinInput: document.getElementById("pinInput"),
   pinError: document.getElementById("pinError"),
+  pinSubmitBtn: document.getElementById("pinSubmitBtn"),
+  authCheckStatus: document.getElementById("authCheckStatus"),
 
   connDot: document.getElementById("connDot"),
   connLabel: document.getElementById("connLabel"),
@@ -794,16 +815,13 @@ const el = {
   toastContainer: document.getElementById("toastContainer")
 };
 
-// ---------------- 순수 JS SHA-256 (비HTTPS / file:// 안전 폴백 포함) ----------------
+// ---------------- 순수 JS SHA-256 (file:// · https:// 전 환경 100% 동일 동작) ----------------
+function sha256HexSync(str) {
+  return sha256Fallback(new TextEncoder().encode(String(str)));
+}
+
 async function sha256Hex(str) {
-  const bytes = new TextEncoder().encode(str);
-  if (window.crypto && window.crypto.subtle && typeof crypto.subtle.digest === "function") {
-    try {
-      const buf = await crypto.subtle.digest("SHA-256", bytes);
-      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
-    } catch (_) {}
-  }
-  return sha256Fallback(bytes);
+  return sha256HexSync(str);
 }
 
 function sha256Fallback(bytes) {
@@ -1018,11 +1036,11 @@ function getCleanBaseUrl() {
 }
 
 function buildAutoAuthUrl() {
-  if (!state.activePinHash) return getCleanBaseUrl();
-  return `${getCleanBaseUrl()}#auth=${state.activePinHash}`;
+  if (!state.activePinSecret) return getCleanBaseUrl();
+  return `${getCleanBaseUrl()}#auth=${state.activePinSecret}`;
 }
 
-// ---------------- 암호화 기반 동적 PIN 인증 & localStorage 영구 자동 접속 ----------------
+// ---------------- MQTT Retained 기반 서버리스 PIN 저장·검증 ----------------
 function hidePinError() {
   el.pinError.classList.add("hidden");
 }
@@ -1032,13 +1050,26 @@ function showPinError(msg) {
   el.pinError.classList.remove("hidden");
 }
 
-function showLockScreen() {
+function setAuthCheckStatusVisible(visible) {
+  if (!el.authCheckStatus) return;
+  if (visible) {
+    el.authCheckStatus.classList.remove("hidden");
+    el.authCheckStatus.classList.add("flex");
+  } else {
+    el.authCheckStatus.classList.add("hidden");
+    el.authCheckStatus.classList.remove("flex");
+  }
+}
+
+function showLockScreen(errorMsg = "") {
   el.appView.classList.add("hidden");
   el.appView.classList.remove("flex");
   el.lockView.classList.remove("hidden");
   el.lockView.classList.add("flex");
-  el.pinError.classList.add("hidden");
   el.pinInput.value = "";
+  if (errorMsg) showPinError(errorMsg);
+  else el.pinError.classList.add("hidden");
+  setAuthCheckStatusVisible(!state.authCheckDone);
   setTimeout(() => el.pinInput.focus(), 40);
 }
 
@@ -1049,17 +1080,22 @@ function showMainApp() {
   el.appView.classList.add("flex");
 }
 
-function isValidPinHash(h) {
+function isValidHex64(h) {
   return typeof h === "string" && /^[0-9a-f]{64}$/i.test(h);
 }
 
-async function deriveCredentialsFromPinHash(pinHash, cachedJwk = null) {
-  const normHash = String(pinHash || "").toLowerCase();
-  const seed = `youtility-shoong-sync-v2-e2ee::${normHash}`;
-  const topicHash = await sha256Hex("topic::" + seed);
+function computePinHashFromSecret(pinSecret) {
+  return sha256HexSync(`youtility-shoong-sync-verify-v1::${String(pinSecret || "").toLowerCase()}`);
+}
+
+async function deriveCredentialsFromPinSecret(pinSecret, cachedJwk = null) {
+  const normSecret = String(pinSecret || "").toLowerCase();
+  const pinHash = computePinHashFromSecret(normSecret);
+  const seed = `youtility-shoong-sync-v3-e2ee::${normSecret}`;
+  const topicHash = sha256HexSync("topic::" + seed);
   const topicId = topicHash.slice(0, 24);
-  const roomTopic = `youtility/shoong-sync/v2/${topicId}`;
-  const keyHex = await sha256Hex("aes::" + seed);
+  const roomTopic = `youtility/shoong-sync/v3/${topicId}`;
+  const keyHex = sha256HexSync("aes::" + seed);
   const keyBytes = hexToUint8(keyHex);
   const expectedK = uint8ToBase64Url(keyBytes);
 
@@ -1099,57 +1135,241 @@ async function deriveCredentialsFromPinHash(pinHash, cachedJwk = null) {
     }
   }
 
-  return { v: 2, pinHash: normHash, topicId, roomTopic, aesKey, keyJwk };
+  return { v: 3, pinSecret: normSecret, pinHash, topicId, roomTopic, aesKey, keyJwk };
 }
 
 async function deriveCredentialsFromRawPin(rawPin) {
-  const pinHash = await sha256Hex(`youtility-shoong-sync-pin-v2::${rawPin}`);
-  return await deriveCredentialsFromPinHash(pinHash);
+  const pinSecret = sha256HexSync(`youtility-shoong-sync-secret-v1::${rawPin}`);
+  return await deriveCredentialsFromPinSecret(pinSecret);
 }
 
-function saveAuthToLocal(creds) {
+function clearLegacyAuthStorage() {
+  for (const k of LEGACY_AUTH_KEYS) {
+    try { localStorage.removeItem(k); } catch (_) {}
+  }
+}
+
+function saveAuthToLocal(creds, updatedAt = Date.now()) {
+  state.localAuthUpdatedAt = updatedAt;
+  clearLegacyAuthStorage();
   try {
-    localStorage.removeItem(LEGACY_AUTH_STORAGE_KEY);
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({
-      v: 2,
+      v: 3,
+      pinSecret: creds.pinSecret,
       pinHash: creds.pinHash,
       topicId: creds.topicId,
       keyJwk: creds.keyJwk || null,
-      updatedAt: Date.now()
+      updatedAt
     }));
   } catch (_) {}
 }
 
 function loadAuthFromLocal() {
-  try { localStorage.removeItem(LEGACY_AUTH_STORAGE_KEY); } catch (_) {}
+  clearLegacyAuthStorage();
   try {
     const raw = localStorage.getItem(AUTH_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (parsed && parsed.v === 2 && isValidPinHash(parsed.pinHash)) {
-      return parsed;
+    if (parsed && parsed.v === 3 && isValidHex64(parsed.pinSecret) && isValidHex64(parsed.pinHash)) {
+      if (computePinHashFromSecret(parsed.pinSecret) === parsed.pinHash.toLowerCase()) {
+        return {
+          ...parsed,
+          pinSecret: parsed.pinSecret.toLowerCase(),
+          pinHash: parsed.pinHash.toLowerCase(),
+          updatedAt: Number(parsed.updatedAt) || 0
+        };
+      }
     }
   } catch (_) {}
   return null;
 }
 
+function removeAuthFromLocal() {
+  clearLegacyAuthStorage();
+  try { localStorage.removeItem(AUTH_STORAGE_KEY); } catch (_) {}
+}
+
+function markAuthCheckDone() {
+  if (state.authCheckDone) return;
+  state.authCheckDone = true;
+  if (state.authCheckHardTimer) { clearTimeout(state.authCheckHardTimer); state.authCheckHardTimer = null; }
+  if (state.authCheckSettleTimer) { clearTimeout(state.authCheckSettleTimer); state.authCheckSettleTimer = null; }
+  setAuthCheckStatusVisible(false);
+  const waiters = state.authCheckWaiters.slice();
+  state.authCheckWaiters = [];
+  waiters.forEach(fn => { try { fn(); } catch (_) {} });
+}
+
+function waitForAuthCheckDone() {
+  if (state.authCheckDone) return Promise.resolve();
+  return new Promise(resolve => state.authCheckWaiters.push(resolve));
+}
+
+function startRetainedAuthCheckWindow() {
+  state.authCheckDone = false;
+  if (state.authCheckHardTimer) clearTimeout(state.authCheckHardTimer);
+  if (state.authCheckSettleTimer) clearTimeout(state.authCheckSettleTimer);
+  state.authCheckHardTimer = setTimeout(() => {
+    markAuthCheckDone();
+  }, AUTH_RETAINED_WAIT_MS);
+}
+
+function publishRetainedPinHash(pinHash, updatedAt = Date.now()) {
+  if (!isValidHex64(pinHash)) return false;
+  const norm = pinHash.toLowerCase();
+  const payloadObj = { pinHash: norm, updatedAt };
+  state.pendingRetainedAuth = payloadObj;
+  if (!state.remoteAuth || updatedAt >= state.remoteAuth.updatedAt) {
+    state.remoteAuth = payloadObj;
+  }
+
+  const encoded = JSON.stringify(payloadObj);
+  let sentAny = false;
+  for (const entry of state.clients) {
+    if (entry.connected && entry.client) {
+      try {
+        entry.client.publish(AUTH_RETAINED_TOPIC, encoded, { qos: 1, retain: true });
+        sentAny = true;
+      } catch (_) {}
+    }
+  }
+  return sentAny;
+}
+
+function handleIncomingRetainedAuth(rawBytes) {
+  let parsed = null;
+  try {
+    parsed = JSON.parse(new TextDecoder().decode(rawBytes));
+  } catch (_) {
+    return;
+  }
+  if (!parsed || typeof parsed !== "object" || !isValidHex64(parsed.pinHash)) return;
+  const pinHash = parsed.pinHash.toLowerCase();
+  const updatedAt = Number(parsed.updatedAt) || 0;
+
+  // 3중 브로커 중 가장 최신 updatedAt 기준으로 공식 PIN 유지
+  if (!state.remoteAuth || updatedAt >= state.remoteAuth.updatedAt) {
+    state.remoteAuth = { pinHash, updatedAt };
+  }
+
+  // 첫 retained 수신 시 짧은 안정화(250ms) 후 조회 완료 처리
+  if (!state.authCheckDone && !state.authCheckSettleTimer) {
+    state.authCheckSettleTimer = setTimeout(() => {
+      markAuthCheckDone();
+    }, 250);
+  }
+
+  // 이미 자동/수동 로그인된 기기에서 다른 기기가 PIN을 변경한 경우 즉시 잠금 처리
+  if (state.authenticated && state.activePinHash && state.remoteAuth.pinHash !== state.activePinHash) {
+    if (state.remoteAuth.updatedAt > state.localAuthUpdatedAt || !state.pendingRetainedAuth) {
+      forceLockDueToRemotePinChange();
+    }
+  }
+}
+
+function forceLockDueToRemotePinChange() {
+  state.pendingRetainedAuth = null;
+  removeAuthFromLocal();
+  resetAuthenticatedSessionUI();
+  showLockScreen("다른 기기에서 PIN이 변경되었습니다");
+  showToast("PIN이 변경되어 잠금 화면으로 이동했습니다.", "warn");
+}
+
+async function waitForSubscribedBrokerGrace() {
+  // 브로커가 1개도 auth 토픽 구독을 마치지 못했다면 최대 1.5초 추가 대기
+  const deadline = Date.now() + AUTH_RETAINED_WAIT_MS;
+  while (Date.now() < deadline) {
+    if (state.remoteAuth && isValidHex64(state.remoteAuth.pinHash)) return true;
+    const subscribed = state.clients.filter(c => c.connected && c.authSubscribed);
+    if (subscribed.length > 0) {
+      const oldestSubAt = Math.min(...subscribed.map(c => c.authSubscribedAt || Date.now()));
+      const elapsedSinceSub = Date.now() - oldestSubAt;
+      if (elapsedSinceSub >= 350) return true;
+      await new Promise(r => setTimeout(r, Math.min(350 - elapsedSinceSub, 120)));
+      continue;
+    }
+    ensureBrokerPoolAlive();
+    await new Promise(r => setTimeout(r, 120));
+  }
+  return state.clients.some(c => c.connected && c.authSubscribed);
+}
+
 async function handlePinSubmit(e) {
   e.preventDefault();
+  if (state.isSubmittingPin) return;
   const raw = (el.pinInput.value || "").trim();
   if (raw.length < PIN_MIN_LEN || raw.length > PIN_MAX_LEN) {
     showPinError(`PIN은 ${PIN_MIN_LEN}~${PIN_MAX_LEN}자로 입력해 주세요`);
     el.pinInput.focus();
     return;
   }
+
+  state.isSubmittingPin = true;
+  if (el.pinSubmitBtn) {
+    el.pinSubmitBtn.disabled = true;
+    el.pinSubmitBtn.textContent = "확인 중...";
+  }
   el.pinError.classList.add("hidden");
-  const creds = await deriveCredentialsFromRawPin(raw);
-  el.pinInput.value = "";
-  saveAuthToLocal(creds);
-  await enterAuthorizedHub(creds);
+
+  try {
+    // 1. 초기 retained 조회(최대 1.5초) 완료 대기
+    if (!state.authCheckDone) {
+      setAuthCheckStatusVisible(true);
+      await waitForAuthCheckDone();
+    }
+
+    // 2. retained가 비어있다면 최소 1개 브로커의 auth 토픽 구독 + 350ms 수신 유예 확인
+    if (!state.remoteAuth) {
+      setAuthCheckStatusVisible(true);
+      await waitForSubscribedBrokerGrace();
+      setAuthCheckStatusVisible(false);
+    }
+
+    const creds = await deriveCredentialsFromRawPin(raw);
+
+    if (state.remoteAuth && isValidHex64(state.remoteAuth.pinHash)) {
+      // [규칙 3] 브로커에 공식 retained PIN 존재 → 100% 일치할 때만 입장 허용
+      if (creds.pinHash !== state.remoteAuth.pinHash) {
+        el.pinInput.value = "";
+        showPinError("PIN이 일치하지 않습니다");
+        el.pinInput.focus();
+        return;
+      }
+      const ts = state.remoteAuth.updatedAt || Date.now();
+      el.pinInput.value = "";
+      saveAuthToLocal(creds, ts);
+      publishRetainedPinHash(creds.pinHash, ts);
+      await enterAuthorizedHub(creds);
+      return;
+    }
+
+    // 브로커 auth 구독이 0개(오프라인)이면 최초 등록 우회 차단
+    const hasAuthBroker = state.clients.some(c => c.connected && c.authSubscribed);
+    if (!hasAuthBroker) {
+      showPinError("서버 연결 확인 중입니다. 잠시 후 다시 시도해 주세요");
+      ensureBrokerPoolAlive();
+      return;
+    }
+
+    // [규칙 2] 브로커에 retained PIN이 없는 최초 접속 → 공식 PIN으로 등록 후 입장
+    const now = Date.now();
+    el.pinInput.value = "";
+    saveAuthToLocal(creds, now);
+    publishRetainedPinHash(creds.pinHash, now);
+    await enterAuthorizedHub(creds);
+    showToast("공식 PIN이 등록되었습니다.", "success");
+  } finally {
+    state.isSubmittingPin = false;
+    setAuthCheckStatusVisible(false);
+    if (el.pinSubmitBtn) {
+      el.pinSubmitBtn.disabled = false;
+      el.pinSubmitBtn.textContent = "잠금 해제";
+    }
+  }
 }
 
 async function enterAuthorizedHub(creds) {
-  if (!creds || !isValidPinHash(creds.pinHash)) {
+  if (!creds || !isValidHex64(creds.pinSecret) || !isValidHex64(creds.pinHash)) {
     showLockScreen();
     return;
   }
@@ -1161,20 +1381,15 @@ async function enterAuthorizedHub(creds) {
     renderMemoDropdownList();
     applyResponsiveLayout();
   }
-  await applyCredentialsAndReconnect(creds);
+  await applyCredentialsAndSwitchRoom(creds);
 }
 
-async function applyCredentialsAndReconnect(creds) {
-  teardownNetwork();
+async function applyCredentialsAndSwitchRoom(creds) {
+  const prevTopic = state.roomTopic;
+  resetRoomSession(prevTopic);
   const epoch = state.sessionEpoch;
 
-  state.sendQueue = [];
-  state.incomingTransfers.clear();
-  state.seenMsgIds.clear();
-  state.seenSignalIds.clear();
-  state.completedTransferIds.clear();
-  hideTransferBar();
-
+  state.activePinSecret = creds.pinSecret;
   state.activePinHash = creds.pinHash;
   state.roomTopic = creds.roomTopic;
   state.aesKey = creds.aesKey;
@@ -1189,10 +1404,12 @@ async function applyCredentialsAndReconnect(creds) {
   });
 
   if (epoch !== state.sessionEpoch || !state.authenticated) return;
-  startNetworkLoop(epoch);
+  initBrokerPool();
+  syncBrokerRoomSubscriptions(epoch);
+  startHeartbeatLoop(epoch);
 }
 
-// ---------------- PIN 변경 팝업 & 즉시 방 재연결 ----------------
+// ---------------- PIN 변경 팝업 & 3중 브로커 Retained 덮어쓰기 ----------------
 function hidePinChangeError() {
   el.pinChangeError.classList.add("hidden");
 }
@@ -1244,31 +1461,39 @@ async function handlePinChangeSubmit(e) {
       return;
     }
 
-    // 기존 방 종료 알림 전송 후 소켓 플러시 대기 → 새 PIN 암호화 방으로 즉시 전환
+    // 1. 기존 방 종료 알림 전송 후 소켓 플러시 대기
     publishByeSync();
     await new Promise(r => setTimeout(r, 40));
 
-    saveAuthToLocal(nextCreds);
-    closePinChangeModal();
-    await applyCredentialsAndReconnect(nextCreds);
+    // 2. 새 PIN 해시를 localStorage 및 3중 브로커 auth 토픽에 retain: true 덮어쓰기 발행
+    const now = Math.max(Date.now(), (state.remoteAuth ? state.remoteAuth.updatedAt : 0) + 1000);
+    saveAuthToLocal(nextCreds, now);
+    publishRetainedPinHash(nextCreds.pinHash, now);
 
-    // QR 모달이 열려 있었다면 새 PIN 기준으로 즉시 재렌더
+    closePinChangeModal();
+
+    // 3. 새 PIN 기반 방 토픽 및 AES-GCM 암호화 키로 즉시 재연결
+    await applyCredentialsAndSwitchRoom(nextCreds);
+
+    // 4. [새 기기 QR] 모달이 열려 있었다면 새 PIN 기준으로 즉시 재렌더
     if (!el.qrModal.classList.contains("hidden")) {
       renderQrModalContent();
     }
-    showToast("PIN이 변경되어 새 암호화 방에 연결되었습니다.", "success");
+    showToast("PIN이 변경되어 모든 기기에 적용되었습니다.", "success");
   } finally {
     state.isChangingPin = false;
   }
 }
 
-function logout() {
+function resetAuthenticatedSessionUI() {
   publishByeSync();
-  teardownNetwork();
+  resetRoomSession(state.roomTopic);
   revokeAllObjectUrls();
 
   state.authenticated = false;
+  state.activePinSecret = "";
   state.activePinHash = "";
+  state.localAuthUpdatedAt = 0;
   state.currentQrAuthUrl = "";
   state.roomTopic = "";
   state.aesKey = null;
@@ -1286,13 +1511,6 @@ function logout() {
   state.seenSignalIds.clear();
   state.completedTransferIds.clear();
 
-  try {
-    localStorage.removeItem(LEGACY_AUTH_STORAGE_KEY);
-    localStorage.removeItem(AUTH_STORAGE_KEY);
-    localStorage.removeItem(MEMO_STORAGE_KEY);
-    localStorage.removeItem(MEMO_DELETED_KEY);
-  } catch (_) {}
-
   el.chatList.innerHTML = "";
   el.chatInput.value = "";
   autoResizeChatInput(el.chatInput);
@@ -1304,6 +1522,16 @@ function logout() {
   closePinChangeModal();
   closePreviewModal();
   hideTransferBar();
+}
+
+function logout() {
+  state.pendingRetainedAuth = null;
+  resetAuthenticatedSessionUI();
+  removeAuthFromLocal();
+  try {
+    localStorage.removeItem(MEMO_STORAGE_KEY);
+    localStorage.removeItem(MEMO_DELETED_KEY);
+  } catch (_) {}
 
   showLockScreen();
   showToast("로그아웃되었습니다.", "info");
@@ -1350,10 +1578,179 @@ async function decodePacket(rawBytes) {
   return null;
 }
 
-// ---------------- 3중 MQTT WSS + 내 기기 자동 연결 ----------------
-function startNetworkLoop(epoch) {
-  spawnBrokers(epoch);
+// ---------------- 통합 3중 MQTT WSS 풀 (Auth Retained + 방 토픽 동적 구독) ----------------
+function resetRoomSession(prevRoomTopic = "") {
+  state.sessionEpoch += 1;
+  if (state.heartbeatTimer) { clearInterval(state.heartbeatTimer); state.heartbeatTimer = null; }
+  for (const peer of state.peers.values()) closePeerWebRTC(peer);
+  state.peers.clear();
+  for (const [, p] of state.pendingAcks) {
+    if (p && typeof p.resolve === "function") p.resolve(null);
+  }
+  state.pendingAcks.clear();
+  for (const [, c] of state.pendingChatAcks) {
+    clearTimeout(c.timer);
+  }
+  state.pendingChatAcks.clear();
+  state.sendQueue = [];
+  state.incomingTransfers.clear();
+  state.seenMsgIds.clear();
+  state.seenSignalIds.clear();
+  state.completedTransferIds.clear();
+  hideTransferBar();
 
+  // 기존 방 토픽 구독 해제 (auth 토픽 연결은 유지)
+  for (const entry of state.clients) {
+    const oldTopic = entry.subscribedRoomTopic || prevRoomTopic;
+    if (oldTopic && entry.connected && entry.client) {
+      try { entry.client.unsubscribe(oldTopic); } catch (_) {}
+    }
+    entry.subscribedRoomTopic = "";
+  }
+  updateConnectionStatusUI();
+}
+
+function initBrokerPool() {
+  if (state.brokerPoolStarted && state.clients.length > 0) return;
+  if (typeof mqtt === "undefined") {
+    el.connDot.className = "w-2 h-2 rounded-full bg-rose-500 shrink-0";
+    el.connLabel.textContent = "오프라인";
+    markAuthCheckDone();
+    return;
+  }
+  state.brokerPoolStarted = true;
+
+  WSS_BROKERS.forEach((broker, brokerIdx) => {
+    const entry = {
+      name: broker.name,
+      url: broker.url,
+      client: null,
+      connected: false,
+      authSubscribed: false,
+      authSubscribedAt: 0,
+      subscribedRoomTopic: ""
+    };
+    try {
+      const client = mqtt.connect(broker.url, {
+        clientId: `${MY_CLIENT_ID}_${broker.name}_${Math.random().toString(36).slice(2, 5)}`,
+        clean: true,
+        keepalive: 25,
+        connectTimeout: 6000,
+        reconnectPeriod: 3000
+      });
+      entry.client = client;
+      state.clients.push(entry);
+
+      client.on("connect", () => {
+        entry.connected = true;
+        entry.authSubscribed = false;
+        entry.authSubscribedAt = 0;
+        entry.subscribedRoomTopic = "";
+        updateConnectionStatusUI();
+
+        // 1. 고정 auth 토픽 구독 (retained PIN 즉시 수신)
+        client.subscribe(AUTH_RETAINED_TOPIC, { qos: 1 }, (err) => {
+          if (!err) {
+            entry.authSubscribed = true;
+            entry.authSubscribedAt = Date.now();
+            // 지연 연결된 브로커에 최신 공식 PIN 자동 복구 동기화
+            if (state.pendingRetainedAuth && state.authenticated) {
+              try {
+                client.publish(
+                  AUTH_RETAINED_TOPIC,
+                  JSON.stringify(state.pendingRetainedAuth),
+                  { qos: 1, retain: true }
+                );
+              } catch (_) {}
+            }
+          }
+        });
+
+        // 2. 이미 로그인된 상태라면 현재 방 토픽 구독
+        if (state.authenticated && state.roomTopic) {
+          subscribeEntryToCurrentRoom(entry, state.sessionEpoch);
+        }
+      });
+
+      client.on("message", (topic, payload) => {
+        if (topic === AUTH_RETAINED_TOPIC) {
+          handleIncomingRetainedAuth(payload);
+          return;
+        }
+        if (state.authenticated && topic === state.roomTopic) {
+          handleIncomingMqtt(payload, brokerIdx, state.sessionEpoch);
+        }
+      });
+
+      client.on("offline", () => {
+        entry.connected = false;
+        entry.authSubscribed = false;
+        entry.subscribedRoomTopic = "";
+        updateConnectionStatusUI();
+      });
+      client.on("close", () => {
+        entry.connected = false;
+        entry.authSubscribed = false;
+        entry.subscribedRoomTopic = "";
+        updateConnectionStatusUI();
+      });
+      client.on("error", () => {
+        entry.connected = false;
+        updateConnectionStatusUI();
+      });
+    } catch (_) {
+      entry.connected = false;
+      state.clients.push(entry);
+    }
+  });
+
+  updateConnectionStatusUI();
+}
+
+function subscribeEntryToCurrentRoom(entry, epoch) {
+  if (!entry || !entry.connected || !entry.client) return;
+  const targetTopic = state.roomTopic;
+  if (!targetTopic || epoch !== state.sessionEpoch || !state.authenticated) return;
+
+  if (entry.subscribedRoomTopic && entry.subscribedRoomTopic !== targetTopic) {
+    try { entry.client.unsubscribe(entry.subscribedRoomTopic); } catch (_) {}
+    entry.subscribedRoomTopic = "";
+  }
+  if (entry.subscribedRoomTopic === targetTopic) return;
+
+  entry.client.subscribe(targetTopic, { qos: 0 }, (err) => {
+    if (err || epoch !== state.sessionEpoch || targetTopic !== state.roomTopic || !state.authenticated) return;
+    entry.subscribedRoomTopic = targetTopic;
+    updateConnectionStatusUI();
+    announcePresence();
+  });
+}
+
+function syncBrokerRoomSubscriptions(epoch = state.sessionEpoch) {
+  for (const entry of state.clients) {
+    if (entry.connected && entry.client) {
+      subscribeEntryToCurrentRoom(entry, epoch);
+    }
+  }
+  updateConnectionStatusUI();
+}
+
+function ensureBrokerPoolAlive() {
+  if (!state.brokerPoolStarted || state.clients.length === 0) {
+    state.brokerPoolStarted = false;
+    state.clients = [];
+    initBrokerPool();
+    return;
+  }
+  for (const entry of state.clients) {
+    try {
+      if (entry.client && !entry.connected) entry.client.reconnect();
+    } catch (_) {}
+  }
+}
+
+function startHeartbeatLoop(epoch) {
+  if (state.heartbeatTimer) clearInterval(state.heartbeatTimer);
   state.heartbeatTimer = setInterval(() => {
     if (epoch !== state.sessionEpoch || !state.authenticated) return;
     const now = Date.now();
@@ -1376,92 +1773,6 @@ function startNetworkLoop(epoch) {
       publishSignal({ type: "HEARTBEAT" });
     }
   }, 20000);
-}
-
-function teardownNetwork() {
-  state.sessionEpoch += 1;
-  if (state.heartbeatTimer) { clearInterval(state.heartbeatTimer); state.heartbeatTimer = null; }
-  if (state.recoveryTimer) { clearTimeout(state.recoveryTimer); state.recoveryTimer = null; }
-  for (const peer of state.peers.values()) closePeerWebRTC(peer);
-  state.peers.clear();
-  for (const entry of state.clients) {
-    try { entry.client.end(true); } catch (_) {}
-  }
-  state.clients = [];
-  state.connectedBrokerCount = 0;
-  for (const [, p] of state.pendingAcks) {
-    if (p && typeof p.resolve === "function") p.resolve(null);
-  }
-  state.pendingAcks.clear();
-  for (const [, c] of state.pendingChatAcks) {
-    clearTimeout(c.timer);
-  }
-  state.pendingChatAcks.clear();
-  updateConnectionStatusUI();
-}
-
-function spawnBrokers(epoch = state.sessionEpoch) {
-  if (!state.roomTopic || epoch !== state.sessionEpoch) return;
-  if (typeof mqtt === "undefined") {
-    el.connDot.className = "w-2 h-2 rounded-full bg-rose-500 shrink-0";
-    el.connLabel.textContent = "오프라인";
-    return;
-  }
-  const currentTopic = state.roomTopic;
-
-  WSS_BROKERS.forEach((broker, brokerIdx) => {
-    const entry = { name: broker.name, url: broker.url, client: null, connected: false };
-    try {
-      const client = mqtt.connect(broker.url, {
-        clientId: `${MY_CLIENT_ID}_${broker.name}_${Math.random().toString(36).slice(2, 5)}`,
-        clean: true,
-        keepalive: 25,
-        connectTimeout: 6000,
-        reconnectPeriod: 3000
-      });
-      entry.client = client;
-      state.clients.push(entry);
-
-      client.on("connect", () => {
-        if (epoch !== state.sessionEpoch || !state.authenticated || state.roomTopic !== currentTopic) {
-          try { client.end(true); } catch (_) {}
-          return;
-        }
-        entry.connected = true;
-        client.subscribe(currentTopic, { qos: 0 }, (err) => {
-          if (err || epoch !== state.sessionEpoch) return;
-          updateConnectionStatusUI();
-          announcePresence();
-        });
-      });
-
-      client.on("message", (topic, payload) => {
-        if (epoch !== state.sessionEpoch || topic !== state.roomTopic || !state.authenticated) return;
-        handleIncomingMqtt(payload, brokerIdx, epoch);
-      });
-
-      client.on("offline", () => {
-        if (epoch !== state.sessionEpoch) return;
-        entry.connected = false;
-        updateConnectionStatusUI();
-      });
-      client.on("close", () => {
-        if (epoch !== state.sessionEpoch) return;
-        entry.connected = false;
-        updateConnectionStatusUI();
-      });
-      client.on("error", () => {
-        if (epoch !== state.sessionEpoch) return;
-        entry.connected = false;
-        updateConnectionStatusUI();
-      });
-    } catch (_) {
-      entry.connected = false;
-      state.clients.push(entry);
-    }
-  });
-
-  updateConnectionStatusUI();
 }
 
 async function publishSignal(payloadObj, preferredBrokerIdx = -1) {
@@ -3223,7 +3534,7 @@ function renderQrModalContent() {
       height: 196,
       colorDark: "#020617",
       colorLight: "#ffffff",
-      correctLevel: QRCode.CorrectLevel.M
+      correctLevel: QRCode.CorrectLevel ? QRCode.CorrectLevel.M : 0
     });
   } else {
     el.qrCanvasBox.textContent = "QR 로딩 실패";
@@ -3401,41 +3712,61 @@ window.addEventListener("drop", (e) => {
 
 // 모바일 백그라운드 복귀 시 즉시 채널 복구
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden || !state.authenticated || !state.roomTopic) return;
-  const epoch = state.sessionEpoch;
+  if (document.hidden) return;
   const alive = state.clients.filter(c => c.connected).length;
   if (alive === 0) {
-    for (const entry of state.clients) {
-      try { if (entry.client && !entry.connected) entry.client.reconnect(); } catch (_) {}
-    }
+    ensureBrokerPoolAlive();
     if (state.recoveryTimer) clearTimeout(state.recoveryTimer);
     state.recoveryTimer = setTimeout(() => {
-      if (epoch === state.sessionEpoch && state.authenticated && state.clients.filter(c => c.connected).length === 0) {
+      if (state.clients.filter(c => c.connected).length === 0) {
         for (const entry of state.clients) {
           try { entry.client.end(true); } catch (_) {}
         }
         state.clients = [];
-        spawnBrokers(epoch);
+        state.brokerPoolStarted = false;
+        initBrokerPool();
       }
     }, 2800);
-  } else {
+  } else if (state.authenticated && state.roomTopic) {
+    syncBrokerRoomSubscriptions(state.sessionEpoch);
     announcePresence();
   }
 });
 
-// 자동 로그인 링크(#auth=...) 해시 변경 즉시 반영
+// 자동 로그인 링크(#auth=<pinSecret>) 해시 변경 즉시 검증 및 반영
+async function tryAutoAuthWithSecret(pinSecret) {
+  if (!isValidHex64(pinSecret)) return false;
+  const creds = await deriveCredentialsFromPinSecret(pinSecret.toLowerCase());
+  await waitForAuthCheckDone();
+
+  // 브로커에 공식 PIN이 있는데 URL의 PIN과 다르면 구버전 링크이므로 엄격 차단
+  if (state.remoteAuth && state.remoteAuth.pinHash !== creds.pinHash) {
+    removeAuthFromLocal();
+    if (state.authenticated) resetAuthenticatedSessionUI();
+    showLockScreen("PIN이 일치하지 않습니다");
+    showToast("변경된 최신 PIN으로 로그인해 주세요.", "warn");
+    return false;
+  }
+
+  const ts = state.remoteAuth ? state.remoteAuth.updatedAt : Date.now();
+  if (state.authenticated && state.activePinHash !== creds.pinHash) {
+    publishByeSync();
+  }
+  saveAuthToLocal(creds, ts);
+  publishRetainedPinHash(creds.pinHash, ts);
+  await enterAuthorizedHub(creds);
+  return true;
+}
+
 window.addEventListener("hashchange", async () => {
   const hashStr = window.location.hash || "";
   const match = hashStr.match(/auth=([0-9a-fA-F]{64})/);
-  if (!match || !isValidPinHash(match[1])) return;
-  const nextHash = match[1].toLowerCase();
+  if (!match || !isValidHex64(match[1])) return;
+  const nextSecret = match[1].toLowerCase();
   clearAuthHashFromUrl();
-  if (nextHash === state.activePinHash && state.authenticated) return;
-  if (state.authenticated) publishByeSync();
-  const creds = await deriveCredentialsFromPinHash(nextHash);
-  saveAuthToLocal(creds);
-  await enterAuthorizedHub(creds);
-  showToast("자동 로그인 링크로 연결되었습니다.", "success");
+  if (nextSecret === state.activePinSecret && state.authenticated) return;
+  const ok = await tryAutoAuthWithSecret(nextSecret);
+  if (ok) showToast("자동 로그인 링크로 연결되었습니다.", "success");
 });
 
 function clearAuthHashFromUrl() {
@@ -3451,32 +3782,62 @@ window.addEventListener("pagehide", () => {
   revokeAllObjectUrls();
 });
 
-// ---------------- 부트스트랩 (최초 1회 PIN/QR 인증 후 영구 자동 통과) ----------------
+// ---------------- 부트스트랩 (MQTT Retained 검증 + 0.5초 자동 입장) ----------------
 (async function bootstrap() {
-  // 구버전(123456 고정 해시) 캐시 즉시 무효화
-  try { localStorage.removeItem(LEGACY_AUTH_STORAGE_KEY); } catch (_) {}
+  clearLegacyAuthStorage();
 
-  // 1. 새 기기 QR / 자동 로그인 링크(#auth=<pinHash>) 자동 인증
+  // 페이지 로드 즉시 3중 MQTT 브로커 연결 & auth 토픽 구독 시작 (최대 1.5초 retained 수신)
+  startRetainedAuthCheckWindow();
+  initBrokerPool();
+
+  // 1. 새 기기 QR / 자동 로그인 링크(#auth=<pinSecret>) 검증 후 자동 입장
   const hashStr = window.location.hash || "";
   const match = hashStr.match(/auth=([0-9a-fA-F]{64})/);
-  if (match && isValidPinHash(match[1])) {
-    const creds = await deriveCredentialsFromPinHash(match[1].toLowerCase());
-    saveAuthToLocal(creds);
+  if (match && isValidHex64(match[1])) {
+    const secretFromUrl = match[1].toLowerCase();
     clearAuthHashFromUrl();
-    await enterAuthorizedHub(creds);
+    await tryAutoAuthWithSecret(secretFromUrl);
     return;
   }
 
-  // 2. 기존 저장된 암호화 인증 정보(SHA-256 해시 + 파생 AES-GCM JWK)로 즉시 자동 접속
+  // 2. 기존 저장된 localStorage 인증 확인 → 0.5초 내 빠른 검증 후 잠금 화면 없이 즉시 자동 입장
   const saved = loadAuthFromLocal();
   if (saved) {
-    const creds = await deriveCredentialsFromPinHash(saved.pinHash, saved.keyJwk || null);
-    saveAuthToLocal(creds);
+    // 최대 480ms 동안 브로커 retained 수신을 빠르게 확인 (불일치 즉시 차단, 일치 즉시 입장)
+    await new Promise((resolve) => {
+      const fastTimer = setTimeout(resolve, AUTO_LOGIN_FAST_WAIT_MS);
+      waitForAuthCheckDone().then(() => {
+        clearTimeout(fastTimer);
+        resolve();
+      });
+    });
+
+    // 브로커의 최신 PIN과 다르면 자동 로그인 해제 및 잠금 화면 표시
+    if (state.remoteAuth && state.remoteAuth.pinHash !== saved.pinHash) {
+      removeAuthFromLocal();
+      showLockScreen("다른 기기에서 PIN이 변경되었습니다");
+      return;
+    }
+
+    const creds = await deriveCredentialsFromPinSecret(saved.pinSecret, saved.keyJwk || null);
+    const ts = state.remoteAuth ? state.remoteAuth.updatedAt : (saved.updatedAt || Date.now());
+    saveAuthToLocal(creds, ts);
     await enterAuthorizedHub(creds);
+
+    // 1.5초 retained 확인 최종 완료 시: 불일치면 즉시 잠금, 브로커에 없으면 retain: true 자동 복구 재발행
+    waitForAuthCheckDone().then(() => {
+      if (!state.authenticated || state.activePinHash !== creds.pinHash) return;
+      if (state.remoteAuth && state.remoteAuth.pinHash !== creds.pinHash) {
+        forceLockDueToRemotePinChange();
+      } else {
+        const recoverTs = state.remoteAuth ? state.remoteAuth.updatedAt : ts;
+        publishRetainedPinHash(creds.pinHash, recoverTs);
+      }
+    });
     return;
   }
 
-  // 3. 최초 미인증 기기 → 잠금 화면 표시
+  // 3. 미인증 기기 → 잠금 화면 즉시 표시 (백그라운드에서 최대 1.5초 retained 조회 완료 대기)
   showLockScreen();
 })();
 </script>
