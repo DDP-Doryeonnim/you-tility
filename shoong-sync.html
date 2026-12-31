@@ -1,0 +1,3181 @@
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>You-tility 슝-싱크</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E⚡%3C/text%3E%3C/svg%3E" />
+
+  <!-- Pretendard Font -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- MQTT.js (3중 WSS 브로커) -->
+  <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <!-- QRCode.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- JSZip (다중 파일 폴백 압축 다운로드) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+  <style>
+    :root {
+      --bg-deep: #070A12;
+      --panel-bg: rgba(15, 21, 35, 0.82);
+      --panel-border: rgba(148, 163, 184, 0.14);
+      color-scheme: dark;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-deep);
+      color: #F8FAFC;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
+    /* 다크 네온 오로라 광원 (index.html 동일 톤) */
+    .aurora-backdrop {
+      position: fixed;
+      top: -180px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 1020px;
+      height: 520px;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(circle at 22% 35%, rgba(0, 240, 255, 0.22) 0%, transparent 48%),
+        radial-gradient(circle at 78% 35%, rgba(244, 63, 94, 0.22) 0%, transparent 48%),
+        radial-gradient(circle at 50% 22%, rgba(139, 92, 246, 0.26) 0%, transparent 56%);
+      filter: blur(48px);
+    }
+
+    .glass-panel {
+      background: var(--panel-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--panel-border);
+    }
+
+    .neon-border-box {
+      position: relative;
+      background: rgba(13, 18, 30, 0.92);
+      border-radius: 18px;
+      z-index: 1;
+    }
+    .neon-border-box::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 18px;
+      padding: 1.5px;
+      background: linear-gradient(125deg, #22D3EE 0%, #818CF8 50%, #F43F5E 100%);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      pointer-events: none;
+    }
+
+    .btn-neon {
+      background: linear-gradient(135deg, #06B6D4 0%, #3B82F6 55%, #EC4899 100%);
+      color: #FFFFFF;
+      transition: filter 0.16s ease, transform 0.12s ease;
+    }
+    .btn-neon:hover { filter: brightness(1.1); }
+    .btn-neon:active { transform: scale(0.98); }
+
+    .app-root {
+      position: relative;
+      z-index: 10;
+      height: 100vh;
+      height: 100dvh;
+    }
+
+    /* 커스텀 스크롤바 */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(71, 85, 105, 0.55); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.8); }
+
+    /* 말풍선 진입 효과 */
+    @keyframes msgPop {
+      from { opacity: 0; transform: translateY(6px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .msg-pop { animation: msgPop 0.16s ease-out; }
+
+    /* 모바일 탭 활성 상태 */
+    .mob-tab {
+      color: #94A3B8;
+      border-bottom: 2px solid transparent;
+      transition: all 0.15s ease;
+    }
+    .mob-tab.active {
+      color: #38BDF8;
+      border-bottom-color: #22D3EE;
+      background: rgba(34, 211, 238, 0.08);
+    }
+
+    /* 2배 크기 + 자유 리사이즈 메모 편집 팝업 */
+    .memo-popup-box {
+      width: min(92vw, 960px);
+      height: min(82vh, 720px);
+      min-width: 320px;
+      min-height: 280px;
+      max-width: 96vw;
+      max-height: 92vh;
+      resize: both;
+      overflow: auto;
+      display: flex;
+      flex-direction: column;
+      background: rgba(12, 17, 29, 0.97);
+      border: 1.5px solid rgba(56, 189, 248, 0.42);
+      border-radius: 18px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.78), 0 0 36px rgba(34, 211, 238, 0.16);
+    }
+
+    #qrCanvasBox img,
+    #qrCanvasBox canvas {
+      display: block;
+      width: 196px !important;
+      height: 196px !important;
+      margin: 0 auto;
+    }
+
+    .safe-bottom {
+      padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    }
+
+    /* 체크박스 시안 강조 */
+    .chk-neon {
+      accent-color: #22D3EE;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="aurora-backdrop" aria-hidden="true"></div>
+
+  <!-- ==================== 1. 잠금 화면 (최초 1회 PIN 인증) ==================== -->
+  <div id="lockView" class="hidden fixed inset-0 z-40 items-center justify-center p-4 bg-[#070A12]/90 backdrop-blur-xl">
+    <div class="neon-border-box w-full max-w-xs p-6 shadow-2xl text-center">
+      <div class="text-2xl font-extrabold tracking-tight mb-5">
+        <span class="text-[#38BDF8]">You-tility</span>
+        <span class="text-[#F472B6] ml-1">슝-싱크</span>
+      </div>
+
+      <form id="pinForm" class="space-y-3" onsubmit="handlePinSubmit(event)">
+        <input
+          id="pinInput"
+          type="password"
+          inputmode="numeric"
+          autocomplete="off"
+          placeholder="PIN"
+          oninput="hidePinError()"
+          class="w-full px-4 py-3 rounded-xl bg-slate-950/90 border border-slate-700 focus:border-cyan-400 text-center text-xl font-bold tracking-[0.35em] text-white placeholder:tracking-normal placeholder:text-slate-500 focus:outline-none transition"
+        />
+        <div id="pinError" class="hidden text-xs font-bold text-rose-400">PIN이 일치하지 않습니다</div>
+        <button type="submit" class="btn-neon w-full py-3 rounded-xl text-sm font-extrabold shadow-lg">
+          잠금 해제
+        </button>
+      </form>
+
+      <div class="mt-4">
+        <a href="./index.html" class="text-xs text-slate-400 hover:text-slate-200 transition">← 대시보드</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 2. 메인 통합 허브 화면 ==================== -->
+  <div id="appView" class="hidden flex-col app-root">
+
+    <!-- 상단 헤더 -->
+    <header class="shrink-0 min-h-[52px] px-3 sm:px-4 py-2 border-b border-slate-800/80 bg-[#090D18]/85 backdrop-blur-md flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 sm:gap-2.5 min-w-0">
+        <a
+          href="./index.html"
+          title="대시보드"
+          class="px-2.5 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700/70 text-xs font-bold text-slate-300 hover:text-white transition shrink-0"
+        >←</a>
+        <div class="text-sm sm:text-base font-extrabold tracking-tight truncate">
+          <span class="text-[#38BDF8]">You-tility</span>
+          <span class="text-[#F472B6] ml-1">슝-싱크</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <!-- 연결 상태 표시 -->
+        <div
+          id="connBadge"
+          class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/90 border border-slate-700/70 text-[11px] sm:text-xs font-bold text-slate-200"
+        >
+          <span id="connDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0"></span>
+          <span id="connLabel" class="whitespace-nowrap">연결 중</span>
+        </div>
+
+        <button
+          type="button"
+          onclick="openQrModal()"
+          class="px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-cyan-500/40 text-xs font-bold text-cyan-300 transition whitespace-nowrap"
+        >
+          새 기기 QR
+        </button>
+
+        <button
+          type="button"
+          onclick="logout()"
+          class="px-2.5 sm:px-3 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900/80 border border-rose-500/40 text-xs font-bold text-rose-200 transition whitespace-nowrap"
+        >
+          로그아웃
+        </button>
+      </div>
+    </header>
+
+    <!-- 전송 진행률 슬림 바 (전송/수신 중일 때만 노출) -->
+    <div id="transferBar" class="hidden shrink-0 px-3 sm:px-4 py-1.5 bg-slate-950/90 border-b border-cyan-500/30 flex items-center gap-3 text-xs">
+      <span id="transferLabel" class="text-cyan-200 font-bold truncate flex-1">전송 중...</span>
+      <div class="w-28 sm:w-44 h-1.5 rounded-full bg-slate-800 overflow-hidden shrink-0">
+        <div id="transferFill" class="h-full bg-gradient-to-r from-cyan-400 via-indigo-400 to-pink-500 transition-all duration-100" style="width:0%"></div>
+      </div>
+      <span id="transferPct" class="text-cyan-300 font-mono font-bold w-9 text-right shrink-0">0%</span>
+    </div>
+
+    <!-- 모바일 전용 상단 탭 바 -->
+    <nav id="mobileTabs" class="lg:hidden shrink-0 grid grid-cols-3 border-b border-slate-800/80 bg-[#0B101D]/95">
+      <button type="button" data-tab="chat" onclick="switchMobileTab('chat')" class="mob-tab active py-2.5 text-xs font-extrabold">
+        채팅
+      </button>
+      <button type="button" data-tab="media" onclick="switchMobileTab('media')" class="mob-tab py-2.5 text-xs font-extrabold">
+        미디어 <span id="mobMediaCount" class="ml-0.5 text-[11px] font-mono text-slate-400">0</span>
+      </button>
+      <button type="button" data-tab="files" onclick="switchMobileTab('files')" class="mob-tab py-2.5 text-xs font-extrabold">
+        파일 <span id="mobFileCount" class="ml-0.5 text-[11px] font-mono text-slate-400">0</span>
+      </button>
+    </nav>
+
+    <!-- ==================== 한 화면 3분할 본문 ==================== -->
+    <main class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 lg:gap-2.5 lg:p-2.5 overflow-hidden">
+
+      <!-- [좌측 50% · 전체 높이] 실시간 채팅 & 클립보드 (단일 투입구) -->
+      <section
+        id="panelChat"
+        class="flex flex-col min-h-0 lg:rounded-2xl glass-panel overflow-hidden relative"
+      >
+        <!-- 채팅 상단 바 + [메모] 드롭다운 트리거 -->
+        <div class="shrink-0 px-3.5 py-2.5 border-b border-slate-800/80 flex items-center justify-between gap-2 relative">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+            <h2 class="text-xs sm:text-sm font-extrabold text-slate-100">실시간 채팅 · 클립보드</h2>
+          </div>
+
+          <div class="relative">
+            <button
+              type="button"
+              id="memoMenuBtn"
+              onclick="toggleMemoDropdown(event)"
+              class="px-2.5 py-1 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-bold text-slate-200 flex items-center gap-1.5 transition"
+            >
+              <span>메모</span>
+              <span id="memoCountBadge" class="px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-300 font-mono text-[10px]">0</span>
+            </button>
+
+            <!-- 메모 제목 리스트 드롭다운 -->
+            <div
+              id="memoDropdown"
+              class="hidden absolute right-0 mt-1.5 w-64 sm:w-72 max-h-80 overflow-y-auto rounded-xl bg-[#0D1322]/98 border border-slate-700/90 shadow-2xl z-30 backdrop-blur-xl"
+            >
+              <div class="px-3 py-2 border-b border-slate-800/90 flex items-center justify-between">
+                <span class="text-xs font-extrabold text-slate-300">메모</span>
+                <button
+                  type="button"
+                  onclick="openNewMemoPopup()"
+                  class="px-2 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-300 text-[11px] font-extrabold transition"
+                >
+                  + 새 메모
+                </button>
+              </div>
+              <div id="memoTitleList" class="divide-y divide-slate-800/70"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 채팅 메시지 영역 -->
+        <div id="chatList" class="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 py-3 space-y-2.5"></div>
+
+        <!-- 하단 단일 투입구 (텍스트 + Ctrl+V + 파일 첨부) -->
+        <div class="shrink-0 px-3 py-2.5 safe-bottom border-t border-slate-800/80 bg-[#0A0F1C]/90 flex items-end gap-2">
+          <button
+            type="button"
+            onclick="triggerFilePicker()"
+            title="파일 첨부"
+            class="w-10 h-10 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-slate-200 text-lg font-bold flex items-center justify-center shrink-0 transition"
+          >+</button>
+          <input id="fileInput" type="file" multiple class="hidden" onchange="handleFileInputChange(event)" />
+
+          <textarea
+            id="chatInput"
+            rows="1"
+            maxlength="100000"
+            placeholder="텍스트 입력, Ctrl+V 캡처, 파일 드롭..."
+            oninput="autoResizeChatInput(this)"
+            onkeydown="handleChatKeydown(event)"
+            class="flex-1 min-w-0 resize-none bg-slate-950/90 border border-slate-700/85 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-sm sm:text-[15px] text-white placeholder-slate-500 focus:outline-none leading-snug max-h-32 transition"
+          ></textarea>
+
+          <button
+            type="button"
+            onclick="sendChatText()"
+            class="btn-neon h-10 px-4 rounded-xl text-xs sm:text-sm font-extrabold shrink-0 shadow-md"
+          >
+            전송
+          </button>
+        </div>
+      </section>
+
+      <!-- [우측 50% · 상하 2분할 (각 25%)] -->
+      <div id="panelRightWrap" class="hidden lg:grid grid-rows-2 gap-2.5 min-h-0 overflow-hidden">
+
+        <!-- [우측 상단 25%] 미디어 갤러리 (사진 · 동영상 미리보기) -->
+        <section id="panelMedia" class="flex flex-col min-h-0 lg:rounded-2xl glass-panel overflow-hidden">
+          <div class="shrink-0 px-3.5 py-2 border-b border-slate-800/80 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2 h-2 rounded-full bg-pink-400 shrink-0"></span>
+              <h2 class="text-xs sm:text-sm font-extrabold text-slate-100 truncate">미디어 갤러리</h2>
+              <span id="mediaCountBadge" class="text-[11px] font-mono text-slate-400">0</span>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <label class="flex items-center gap-1.5 text-xs font-bold text-slate-300 cursor-pointer select-none">
+                <input id="mediaSelectAll" type="checkbox" class="chk-neon w-3.5 h-3.5" onchange="toggleSelectAllMedia(this.checked)" />
+                <span>전체 선택</span>
+              </label>
+              <button
+                type="button"
+                id="mediaDownloadBtn"
+                onclick="downloadSelectedItems('media')"
+                disabled
+                class="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 disabled:opacity-35 disabled:cursor-not-allowed border border-cyan-400/40 text-xs font-extrabold text-cyan-200 transition whitespace-nowrap"
+              >
+                선택 다운로드
+              </button>
+            </div>
+          </div>
+
+          <div id="mediaGridWrap" class="flex-1 min-h-0 overflow-y-auto p-2.5">
+            <div id="mediaGrid" class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2"></div>
+          </div>
+        </section>
+
+        <!-- [우측 하단 25%] 전송 파일 목록 (문서 · 압축 · 기타) -->
+        <section id="panelFiles" class="flex flex-col min-h-0 lg:rounded-2xl glass-panel overflow-hidden">
+          <div class="shrink-0 px-3.5 py-2 border-b border-slate-800/80 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2 h-2 rounded-full bg-indigo-400 shrink-0"></span>
+              <h2 class="text-xs sm:text-sm font-extrabold text-slate-100 truncate">전송 파일 목록</h2>
+              <span id="fileCountBadge" class="text-[11px] font-mono text-slate-400">0</span>
+            </div>
+
+            <div class="flex items-center gap-2 shrink-0">
+              <label class="flex items-center gap-1.5 text-xs font-bold text-slate-300 cursor-pointer select-none">
+                <input id="fileSelectAll" type="checkbox" class="chk-neon w-3.5 h-3.5" onchange="toggleSelectAllFiles(this.checked)" />
+                <span>전체 선택</span>
+              </label>
+              <button
+                type="button"
+                id="fileDownloadBtn"
+                onclick="downloadSelectedItems('file')"
+                disabled
+                class="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 disabled:opacity-35 disabled:cursor-not-allowed border border-cyan-400/40 text-xs font-extrabold text-cyan-200 transition whitespace-nowrap"
+              >
+                선택 다운로드
+              </button>
+            </div>
+          </div>
+
+          <div class="flex-1 min-h-0 overflow-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="sticky top-0 bg-[#0D1322]/95 border-b border-slate-800 text-[11px] text-slate-400 z-10">
+                <tr>
+                  <th class="py-2 pl-3 pr-1 w-7"></th>
+                  <th class="py-2 px-2 font-bold">파일명</th>
+                  <th class="py-2 px-2 font-bold whitespace-nowrap w-20">날짜</th>
+                  <th class="py-2 px-2 font-bold whitespace-nowrap w-16">종류</th>
+                  <th class="py-2 px-2 font-bold whitespace-nowrap w-20 text-right">용량</th>
+                  <th class="py-2 pl-2 pr-3 font-bold whitespace-nowrap w-24 text-right">관리</th>
+                </tr>
+              </thead>
+              <tbody id="fileTableBody" class="divide-y divide-slate-800/60"></tbody>
+            </table>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- ==================== 전역 드래그 앤 드롭 오버레이 ==================== -->
+  <div id="globalDropOverlay" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md items-center justify-center p-6 pointer-events-none">
+    <div class="w-full max-w-md rounded-3xl border-2 border-dashed border-cyan-400 bg-cyan-950/30 p-10 text-center shadow-[0_0_50px_rgba(34,211,238,0.28)]">
+      <div class="text-4xl mb-2">⚡</div>
+      <div class="text-lg font-extrabold text-cyan-200">여기에 놓아 즉시 전송</div>
+    </div>
+  </div>
+
+  <!-- ==================== 채팅 말풍선 우클릭/롱프레스 컨텍스트 메뉴 ==================== -->
+  <div
+    id="chatContextMenu"
+    class="hidden fixed z-50 min-w-[144px] rounded-xl bg-[#0F1628]/98 border border-cyan-500/45 shadow-2xl py-1 backdrop-blur-xl"
+  >
+    <button
+      type="button"
+      onclick="saveContextMsgToMemo()"
+      class="w-full px-3.5 py-2 text-left text-xs font-extrabold text-cyan-200 hover:bg-cyan-500/20 transition flex items-center gap-2"
+    >
+      <span>메모로 저장</span>
+    </button>
+    <button
+      type="button"
+      onclick="copyContextMsg()"
+      class="w-full px-3.5 py-2 text-left text-xs font-bold text-slate-200 hover:bg-slate-800 transition flex items-center gap-2"
+    >
+      <span>복사</span>
+    </button>
+  </div>
+
+  <!-- ==================== 메모 편집 팝업 (2배 크기 + 자유 리사이즈) ==================== -->
+  <div
+    id="memoPopupOverlay"
+    onclick="if(event.target===this) closeMemoPopup();"
+    class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm items-center justify-center p-3 sm:p-5"
+  >
+    <div id="memoPopupBox" class="memo-popup-box p-4 sm:p-5">
+      <div class="shrink-0 flex items-center gap-2 mb-3">
+        <input
+          id="memoTitleInput"
+          type="text"
+          maxlength="120"
+          placeholder="제목"
+          class="flex-1 min-w-0 bg-slate-950/90 border border-slate-700/90 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 text-base font-extrabold text-white placeholder-slate-500 focus:outline-none transition"
+        />
+        <button
+          type="button"
+          onclick="closeMemoPopup()"
+          aria-label="닫기"
+          class="w-9 h-9 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white font-bold shrink-0 transition"
+        >✕</button>
+      </div>
+
+      <textarea
+        id="memoBodyInput"
+        placeholder="내용"
+        class="flex-1 min-h-0 w-full resize-none bg-slate-950/85 border border-slate-800 focus:border-cyan-400/70 rounded-xl p-4 text-sm sm:text-base text-slate-100 placeholder-slate-600 leading-relaxed focus:outline-none transition"
+      ></textarea>
+
+      <div class="shrink-0 mt-3 pt-3 border-t border-slate-800/80 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          id="memoDeleteBtn"
+          onclick="deleteCurrentMemo()"
+          class="px-4 py-2 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-500/45 text-xs sm:text-sm font-extrabold text-rose-200 transition"
+        >
+          삭제
+        </button>
+        <button
+          type="button"
+          onclick="saveCurrentMemo()"
+          class="btn-neon px-5 py-2 rounded-xl text-xs sm:text-sm font-extrabold shadow-lg"
+        >
+          저장
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 새 기기 QR 자동 인증 모달 ==================== -->
+  <div
+    id="qrModal"
+    onclick="if(event.target===this) closeQrModal();"
+    class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-md items-center justify-center p-4"
+  >
+    <div class="neon-border-box w-full max-w-xs p-5 text-center shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <span class="text-sm font-extrabold text-cyan-300">새 기기 QR</span>
+        <button type="button" onclick="closeQrModal()" class="text-slate-400 hover:text-white font-bold px-1">✕</button>
+      </div>
+      <div class="inline-flex items-center justify-center bg-white p-3.5 rounded-2xl shadow-lg mb-3">
+        <div id="qrCanvasBox" class="w-[196px] h-[196px] flex items-center justify-center text-slate-500 text-xs font-bold"></div>
+      </div>
+      <button
+        type="button"
+        onclick="copyAutoAuthLink()"
+        class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-extrabold text-cyan-200 transition"
+      >
+        자동 접속 링크 복사
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== 라이트박스 / 파일 미리보기 모달 ==================== -->
+  <div
+    id="previewModal"
+    onclick="if(event.target===this) closePreviewModal();"
+    class="hidden fixed inset-0 z-50 bg-slate-950/88 backdrop-blur-md flex-col p-3 sm:p-5"
+  >
+    <div class="shrink-0 flex items-center justify-between gap-2 pb-3 max-w-6xl w-full mx-auto">
+      <div id="previewTitle" class="text-xs sm:text-sm font-extrabold text-white truncate"></div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          id="previewCopyTextBtn"
+          onclick="copyPreviewText()"
+          class="hidden px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-100 transition"
+        >
+          복사
+        </button>
+        <a
+          id="previewNewTabBtn"
+          href="#"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 text-xs font-bold text-cyan-200 transition"
+        >
+          새 탭에서 보기
+        </a>
+        <button
+          type="button"
+          id="previewDownloadBtn"
+          class="btn-neon px-3 py-1.5 rounded-lg text-xs font-extrabold"
+        >
+          다운로드
+        </button>
+        <button
+          type="button"
+          onclick="closePreviewModal()"
+          class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold"
+        >✕</button>
+      </div>
+    </div>
+
+    <div id="previewStage" class="flex-1 min-h-0 flex items-center justify-center max-w-6xl w-full mx-auto overflow-hidden"></div>
+  </div>
+
+  <!-- 토스트 알림 -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-1.5 pointer-events-none max-w-xs"></div>
+
+<script>
+// PIN 변경법: 원하는 PIN의 SHA-256 해시로 교체 (기본 PIN: 123456)
+const ALLOWED_PIN_HASH = "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92";
+
+/* ============================================================================
+ *  You-tility 슝-싱크 (shoong-sync.html)
+ *  - 보안 인증: SHA-256 해시 1줄 고정 + 최초 1회 입력/QR 후 영구 자동 접속
+ *  - 통신 엔진: 3중 MQTT WSS(EMQX · HiveMQ · Eclipse) + WebRTC P2P 터보 + AES-GCM
+ *  - 기능 통합: 실시간 채팅/클립보드 · 미디어 갤러리 · 파일 목록 · 독립 메모장
+ * ============================================================================ */
+
+const AUTH_STORAGE_KEY = "youtility_shoong_sync_auth_v1";
+const MEMO_STORAGE_KEY = "youtility_shoong_sync_memos_v1";
+const MEMO_DELETED_KEY = "youtility_shoong_sync_memos_del_v1";
+const GITHUB_FALLBACK_URL = "https://ddp-doryeonnim.github.io/you-tility/shoong-sync.html";
+
+const WSS_BROKERS = [
+  { name: "EMQX",    url: "wss://broker.emqx.io:8084/mqtt" },
+  { name: "HiveMQ",  url: "wss://broker.hivemq.com:8884/mqtt" },
+  { name: "Eclipse", url: "wss://mqtt.eclipseprojects.io:443/mqtt" }
+];
+
+const RTC_ICE_CONFIG = {
+  iceServers: [
+    { urls: "stun:stun.l.google.com:19302" },
+    { urls: "stun:stun1.l.google.com:19302" },
+    { urls: "stun:stun.cloudflare.com:3478" }
+  ]
+};
+
+const TURBO_CHUNK_SIZE = 32 * 1024;
+const TURBO_BUFFER_HIGH = 512 * 1024;
+const MQTT_CHUNK_SIZE = 20 * 1024;
+const MQTT_WINDOW_SIZE = 8;
+const ACK_RETRY_INTERVAL = 950;
+const ACK_MAX_RETRIES = 10;
+const MAX_TEXT_LENGTH = 100000;
+
+function detectDeviceInfo() {
+  const ua = navigator.userAgent || "";
+  const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/i.test(ua);
+  if (isIOS) return { label: "아이폰", isMobile: true, os: "ios" };
+  if (isAndroid) return { label: "안드로이드", isMobile: true, os: "android" };
+  return { label: "PC", isMobile: false, os: "pc" };
+}
+
+const DEVICE_INFO = detectDeviceInfo();
+const MY_DEVICE = DEVICE_INFO.label;
+const IS_MOBILE = DEVICE_INFO.isMobile;
+const IS_TOUCH_DEVICE = IS_MOBILE || (typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches);
+const MY_CLIENT_ID = "ss_" + Math.random().toString(36).slice(2, 10) + "_" + Date.now().toString(36).slice(-4);
+
+// ---------------- 전역 상태 ----------------
+const state = {
+  authenticated: false,
+  roomTopic: "",
+  aesKey: null,
+  preEncodedByePacket: null,
+
+  // 3중 MQTT WSS
+  clients: [],
+  connectedBrokerCount: 0,
+  heartbeatTimer: null,
+  recoveryTimer: null,
+
+  // 온라인 내 기기 & WebRTC P2P 맵: peerId -> PeerEntry
+  peers: new Map(),
+
+  // 중복 패킷/시그널 차단
+  seenMsgIds: new Set(),
+  seenSignalIds: new Set(),
+  completedTransferIds: new Set(),
+
+  // 파일 전송 큐 & ACK 제어
+  sendQueue: [],
+  isSendingQueue: false,
+  pendingAcks: new Map(), // key -> { resolve }
+  pendingChatAcks: new Map(), // msgId -> { timer }
+
+  // 수신 파일 버퍼: transferId -> { meta, chunks, receivedBytes, isTurbo }
+  incomingTransfers: new Map(),
+
+  // 데이터 저장소 (채팅, 미디어, 파일, 독립 메모)
+  chatMessages: [],       // { id, kind:'text'|'media'|'file', text, itemId, isMine, device, ts, statusEl }
+  mediaItems: [],         // { id, name, size, mime, ext, ts, blob, url, isVideo, fromDevice }
+  fileItems: [],          // { id, name, size, mime, ext, ts, blob, url, fromDevice }
+  selectedMediaIds: new Set(),
+  selectedFileIds: new Set(),
+
+  memos: [],              // { id, title, content, updatedAt }
+  deletedMemos: {},       // { [memoId]: deletedAt }
+  editingMemoId: null,
+
+  // 컨텍스트 메뉴 & 모바일 탭 & 미리보기
+  contextMsgText: "",
+  contextOpenedAt: 0,
+  mobileTab: "chat",
+  previewTextContent: "",
+  activePreviewItemId: null,
+  dragCounter: 0
+};
+
+// ---------------- DOM 참조 ----------------
+const el = {
+  lockView: document.getElementById("lockView"),
+  appView: document.getElementById("appView"),
+  pinInput: document.getElementById("pinInput"),
+  pinError: document.getElementById("pinError"),
+
+  connDot: document.getElementById("connDot"),
+  connLabel: document.getElementById("connLabel"),
+
+  transferBar: document.getElementById("transferBar"),
+  transferLabel: document.getElementById("transferLabel"),
+  transferFill: document.getElementById("transferFill"),
+  transferPct: document.getElementById("transferPct"),
+
+  panelChat: document.getElementById("panelChat"),
+  panelRightWrap: document.getElementById("panelRightWrap"),
+  panelMedia: document.getElementById("panelMedia"),
+  panelFiles: document.getElementById("panelFiles"),
+
+  mobMediaCount: document.getElementById("mobMediaCount"),
+  mobFileCount: document.getElementById("mobFileCount"),
+
+  chatList: document.getElementById("chatList"),
+  chatInput: document.getElementById("chatInput"),
+  fileInput: document.getElementById("fileInput"),
+
+  memoDropdown: document.getElementById("memoDropdown"),
+  memoTitleList: document.getElementById("memoTitleList"),
+  memoCountBadge: document.getElementById("memoCountBadge"),
+
+  mediaGrid: document.getElementById("mediaGrid"),
+  mediaCountBadge: document.getElementById("mediaCountBadge"),
+  mediaSelectAll: document.getElementById("mediaSelectAll"),
+  mediaDownloadBtn: document.getElementById("mediaDownloadBtn"),
+
+  fileTableBody: document.getElementById("fileTableBody"),
+  fileCountBadge: document.getElementById("fileCountBadge"),
+  fileSelectAll: document.getElementById("fileSelectAll"),
+  fileDownloadBtn: document.getElementById("fileDownloadBtn"),
+
+  globalDropOverlay: document.getElementById("globalDropOverlay"),
+  chatContextMenu: document.getElementById("chatContextMenu"),
+
+  memoPopupOverlay: document.getElementById("memoPopupOverlay"),
+  memoTitleInput: document.getElementById("memoTitleInput"),
+  memoBodyInput: document.getElementById("memoBodyInput"),
+  memoDeleteBtn: document.getElementById("memoDeleteBtn"),
+
+  qrModal: document.getElementById("qrModal"),
+  qrCanvasBox: document.getElementById("qrCanvasBox"),
+
+  previewModal: document.getElementById("previewModal"),
+  previewTitle: document.getElementById("previewTitle"),
+  previewStage: document.getElementById("previewStage"),
+  previewNewTabBtn: document.getElementById("previewNewTabBtn"),
+  previewDownloadBtn: document.getElementById("previewDownloadBtn"),
+  previewCopyTextBtn: document.getElementById("previewCopyTextBtn"),
+
+  toastContainer: document.getElementById("toastContainer")
+};
+
+// ---------------- 순수 JS SHA-256 (비HTTPS 폴백 포함) ----------------
+async function sha256Hex(str) {
+  const bytes = new TextEncoder().encode(str);
+  if (window.crypto && window.crypto.subtle) {
+    const buf = await crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  return sha256Fallback(bytes);
+}
+
+function sha256Fallback(bytes) {
+  const K = [
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+  ];
+  let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const bitLen = bytes.length * 8;
+  const padLen = ((bytes.length + 9 + 63) >> 6) << 6;
+  const msg = new Uint8Array(padLen);
+  msg.set(bytes);
+  msg[bytes.length] = 0x80;
+  const view = new DataView(msg.buffer);
+  view.setUint32(padLen - 8, Math.floor(bitLen / 0x100000000), false);
+  view.setUint32(padLen - 4, bitLen >>> 0, false);
+
+  const W = new Uint32Array(64);
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let i = 0; i < padLen; i += 64) {
+    for (let t = 0; t < 16; t++) W[t] = view.getUint32(i + t * 4, false);
+    for (let t = 16; t < 64; t++) {
+      const s0 = rotr(W[t - 15], 7) ^ rotr(W[t - 15], 18) ^ (W[t - 15] >>> 3);
+      const s1 = rotr(W[t - 2], 17) ^ rotr(W[t - 2], 19) ^ (W[t - 2] >>> 10);
+      W[t] = (W[t - 16] + s0 + W[t - 7] + s1) >>> 0;
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let t = 0; t < 64; t++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const temp1 = (h + S1 + ch + K[t] + W[t]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + temp1) >>> 0;
+      d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+    }
+    H = [
+      (H[0] + a) >>> 0, (H[1] + b) >>> 0, (H[2] + c) >>> 0, (H[3] + d) >>> 0,
+      (H[4] + e) >>> 0, (H[5] + f) >>> 0, (H[6] + g) >>> 0, (H[7] + h) >>> 0
+    ];
+  }
+  return H.map(x => x.toString(16).padStart(8, "0")).join("");
+}
+
+// ---------------- 토스트 & 유틸 ----------------
+function showToast(message, type = "info") {
+  const styles = {
+    info:    "bg-slate-900/95 border-cyan-500/60 text-cyan-100",
+    success: "bg-emerald-950/95 border-emerald-400/60 text-emerald-100",
+    warn:    "bg-amber-950/95 border-amber-400/60 text-amber-100",
+    error:   "bg-rose-950/95 border-rose-400/60 text-rose-100"
+  };
+  const toast = document.createElement("div");
+  toast.className = `pointer-events-auto px-3.5 py-2 rounded-xl border text-xs font-extrabold shadow-2xl backdrop-blur-md transition-all duration-300 ${styles[type] || styles.info}`;
+  toast.textContent = message;
+  el.toastContainer.appendChild(toast);
+  setTimeout(() => {
+    toast.style.opacity = "0";
+    toast.style.transform = "translateY(4px)";
+    setTimeout(() => toast.remove(), 250);
+  }, 2100);
+}
+
+function makeId(prefix = "id") {
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function formatBytes(bytes) {
+  if (!bytes || bytes <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB"];
+  const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+  const val = bytes / Math.pow(1024, i);
+  return (i === 0 ? val : val.toFixed(1)) + " " + units[i];
+}
+
+function formatTimeHHMM(ts) {
+  return new Date(ts).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
+}
+
+function formatShortDate(ts) {
+  const d = new Date(ts);
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mi = String(d.getMinutes()).padStart(2, "0");
+  return `${mm}.${dd} ${hh}:${mi}`;
+}
+
+function getFileExt(name, mime) {
+  const idx = String(name || "").lastIndexOf(".");
+  if (idx > 0 && idx < name.length - 1) {
+    return name.slice(idx + 1).toLowerCase().slice(0, 8);
+  }
+  if (mime && mime.includes("/")) {
+    return mime.split("/")[1].split(";")[0].toLowerCase().slice(0, 8);
+  }
+  return "file";
+}
+
+const IMAGE_EXTS = new Set(["jpg","jpeg","png","gif","webp","bmp","svg","avif","ico","heic","heif"]);
+const VIDEO_EXTS = new Set(["mp4","mov","webm","m4v","mkv","avi","ogv"]);
+const AUDIO_EXTS = new Set(["mp3","wav","ogg","m4a","aac","flac","opus"]);
+const TEXT_EXTS  = new Set(["txt","md","json","py","html","htm","css","js","ts","jsx","tsx","xml","csv","yml","yaml","log","sql","sh","bat","ini","env","c","cpp","java","go","rs"]);
+
+function classifyFileKind(name, mime) {
+  const m = String(mime || "").toLowerCase();
+  const ext = getFileExt(name, mime);
+  if (m.startsWith("image/") || IMAGE_EXTS.has(ext)) return { category: "media", isVideo: false, ext };
+  if (m.startsWith("video/") || VIDEO_EXTS.has(ext)) return { category: "media", isVideo: true, ext };
+  return { category: "file", isVideo: false, ext };
+}
+
+function getPreviewMode(item) {
+  const m = String(item.mime || "").toLowerCase();
+  const ext = item.ext;
+  if (m === "application/pdf" || ext === "pdf") return "pdf";
+  if (m.startsWith("audio/") || AUDIO_EXTS.has(ext)) return "audio";
+  if (m.startsWith("text/") || m === "application/json" || m === "application/javascript" || TEXT_EXTS.has(ext)) return "text";
+  return "none";
+}
+
+function uint8ToBase64(bytes) {
+  let bin = "";
+  const step = 0x4000;
+  for (let i = 0; i < bytes.length; i += step) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+  }
+  return btoa(bin);
+}
+
+function base64ToUint8(b64) {
+  const bin = atob(b64);
+  const len = bin.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+function readBlobAsArrayBuffer(blob) {
+  if (typeof blob.arrayBuffer === "function") return blob.arrayBuffer();
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = reject;
+    r.readAsArrayBuffer(blob);
+  });
+}
+
+function extractFirstSafeUrl(text) {
+  if (!text) return null;
+  const match = text.match(/(?:https?:\/\/|www\.)[^\s<>"'`]+/i);
+  if (!match) return null;
+  let candidate = match[0].replace(/[.,!?;:)\]}'"’”]+$/g, "");
+  if (/^www\./i.test(candidate)) candidate = "https://" + candidate;
+  try {
+    const u = new URL(candidate);
+    if (u.protocol === "http:" || u.protocol === "https:") return u.href;
+  } catch (_) {}
+  return null;
+}
+
+async function copyTextToClipboard(text) {
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (_) {}
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-9999px";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch (_) {
+    return false;
+  }
+}
+
+function getCleanBaseUrl() {
+  if (window.location.protocol === "file:" || window.location.origin === "null" || !window.location.origin) {
+    return GITHUB_FALLBACK_URL;
+  }
+  return window.location.origin + window.location.pathname;
+}
+
+function buildAutoAuthUrl() {
+  return `${getCleanBaseUrl()}#auth=${ALLOWED_PIN_HASH}`;
+}
+
+// ---------------- 보안 인증 (방식 B: 해시 고정 + 영구 자동 통과) ----------------
+function hidePinError() {
+  el.pinError.classList.add("hidden");
+}
+
+function showLockScreen() {
+  el.appView.classList.add("hidden");
+  el.appView.classList.remove("flex");
+  el.lockView.classList.remove("hidden");
+  el.lockView.classList.add("flex");
+  el.pinError.classList.add("hidden");
+  el.pinInput.value = "";
+  setTimeout(() => el.pinInput.focus(), 40);
+}
+
+function showMainApp() {
+  el.lockView.classList.add("hidden");
+  el.lockView.classList.remove("flex");
+  el.appView.classList.remove("hidden");
+  el.appView.classList.add("flex");
+}
+
+async function handlePinSubmit(e) {
+  e.preventDefault();
+  const raw = (el.pinInput.value || "").trim();
+  if (!raw) {
+    el.pinInput.focus();
+    return;
+  }
+  const hashed = await sha256Hex(raw);
+  if (hashed.toLowerCase() !== ALLOWED_PIN_HASH.toLowerCase()) {
+    el.pinError.classList.remove("hidden");
+    el.pinInput.value = "";
+    el.pinInput.focus();
+    return;
+  }
+  el.pinError.classList.add("hidden");
+  try { localStorage.setItem(AUTH_STORAGE_KEY, ALLOWED_PIN_HASH.toLowerCase()); } catch (_) {}
+  await enterAuthorizedHub();
+}
+
+async function enterAuthorizedHub() {
+  if (state.authenticated) return;
+  state.authenticated = true;
+  showMainApp();
+  loadMemosFromLocal();
+  renderMemoDropdownList();
+  applyResponsiveLayout();
+  await initSecurityAndNetwork();
+}
+
+function logout() {
+  publishByeSync();
+  teardownNetwork();
+  revokeAllObjectUrls();
+
+  state.authenticated = false;
+  state.chatMessages = [];
+  state.mediaItems = [];
+  state.fileItems = [];
+  state.selectedMediaIds.clear();
+  state.selectedFileIds.clear();
+  state.memos = [];
+  state.deletedMemos = {};
+  state.sendQueue = [];
+  state.incomingTransfers.clear();
+  state.completedTransferIds.clear();
+
+  try {
+    localStorage.removeItem(AUTH_STORAGE_KEY);
+    localStorage.removeItem(MEMO_STORAGE_KEY);
+    localStorage.removeItem(MEMO_DELETED_KEY);
+  } catch (_) {}
+
+  el.chatList.innerHTML = "";
+  renderMediaGallery();
+  renderFileTable();
+  renderMemoDropdownList();
+  closeMemoPopup();
+  closeQrModal();
+  closePreviewModal();
+  hideTransferBar();
+
+  showLockScreen();
+  showToast("로그아웃되었습니다.", "info");
+}
+
+// ---------------- AES-GCM 암호화 & 전용 토픽 파생 ----------------
+async function deriveRoomSecurity() {
+  const seed = `youtility-shoong-sync-v1-e2ee::${ALLOWED_PIN_HASH.toLowerCase()}`;
+  const topicHash = await sha256Hex("topic::" + seed);
+  state.roomTopic = `youtility/shoong-sync/v1/${topicHash.slice(0, 24)}`;
+
+  if (window.crypto && window.crypto.subtle) {
+    const keyBytes = new TextEncoder().encode("aes::" + seed);
+    const keyDigest = await crypto.subtle.digest("SHA-256", keyBytes);
+    state.aesKey = await crypto.subtle.importKey(
+      "raw",
+      keyDigest,
+      { name: "AES-GCM" },
+      false,
+      ["encrypt", "decrypt"]
+    );
+  } else {
+    state.aesKey = null;
+  }
+
+  state.preEncodedByePacket = await encodePacket({
+    type: "BYE",
+    from: MY_CLIENT_ID,
+    device: MY_DEVICE,
+    msgId: makeId("bye"),
+    ts: Date.now()
+  });
+}
+
+async function encodePacket(obj) {
+  const jsonStr = JSON.stringify(obj);
+  if (state.aesKey && window.crypto && window.crypto.subtle) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const plain = new TextEncoder().encode(jsonStr);
+    const cipherBuf = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, state.aesKey, plain);
+    return JSON.stringify({
+      e: 1,
+      iv: uint8ToBase64(iv),
+      d: uint8ToBase64(new Uint8Array(cipherBuf))
+    });
+  }
+  return JSON.stringify({ e: 0, d: jsonStr });
+}
+
+async function decodePacket(rawBytes) {
+  let wrapper;
+  try {
+    wrapper = JSON.parse(new TextDecoder().decode(rawBytes));
+  } catch (_) {
+    return null;
+  }
+  if (!wrapper || typeof wrapper !== "object") return null;
+  try {
+    if (wrapper.e === 1) {
+      if (!state.aesKey) return null;
+      const iv = base64ToUint8(wrapper.iv);
+      const cipher = base64ToUint8(wrapper.d);
+      const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, state.aesKey, cipher);
+      return JSON.parse(new TextDecoder().decode(plainBuf));
+    }
+    if (wrapper.e === 0 && typeof wrapper.d === "string") {
+      return JSON.parse(wrapper.d);
+    }
+  } catch (_) {
+    return null;
+  }
+  return null;
+}
+
+// ---------------- 3중 MQTT WSS + 내 기기 자동 연결 ----------------
+async function initSecurityAndNetwork() {
+  teardownNetwork();
+  await deriveRoomSecurity();
+  spawnBrokers();
+
+  state.heartbeatTimer = setInterval(() => {
+    const now = Date.now();
+    let changed = false;
+    for (const [peerId, peer] of state.peers.entries()) {
+      if (now - peer.lastSeen > 55000) {
+        closePeerWebRTC(peer);
+        state.peers.delete(peerId);
+        changed = true;
+      }
+    }
+    // 2분 이상 갱신 없는 미완료 수신 버퍼 정리 (메모리 누수 방지)
+    for (const [tid, tr] of state.incomingTransfers.entries()) {
+      if (now - (tr.lastUpdated || 0) > 120000) {
+        state.incomingTransfers.delete(tid);
+      }
+    }
+    if (changed) updateConnectionStatusUI();
+    if (state.connectedBrokerCount > 0) {
+      publishSignal({ type: "HEARTBEAT" });
+    }
+  }, 20000);
+}
+
+function teardownNetwork() {
+  if (state.heartbeatTimer) { clearInterval(state.heartbeatTimer); state.heartbeatTimer = null; }
+  if (state.recoveryTimer) { clearTimeout(state.recoveryTimer); state.recoveryTimer = null; }
+  for (const peer of state.peers.values()) closePeerWebRTC(peer);
+  state.peers.clear();
+  for (const entry of state.clients) {
+    try { entry.client.end(true); } catch (_) {}
+  }
+  state.clients = [];
+  state.connectedBrokerCount = 0;
+  for (const [, p] of state.pendingAcks) {
+    if (p && typeof p.resolve === "function") p.resolve(null);
+  }
+  state.pendingAcks.clear();
+  for (const [, c] of state.pendingChatAcks) {
+    clearTimeout(c.timer);
+  }
+  state.pendingChatAcks.clear();
+  updateConnectionStatusUI();
+}
+
+function spawnBrokers() {
+  if (!state.roomTopic) return;
+  if (typeof mqtt === "undefined") {
+    el.connDot.className = "w-2 h-2 rounded-full bg-rose-500 shrink-0";
+    el.connLabel.textContent = "오프라인";
+    return;
+  }
+  const currentTopic = state.roomTopic;
+
+  WSS_BROKERS.forEach((broker, brokerIdx) => {
+    const entry = { name: broker.name, url: broker.url, client: null, connected: false };
+    try {
+      const client = mqtt.connect(broker.url, {
+        clientId: `${MY_CLIENT_ID}_${broker.name}_${Math.random().toString(36).slice(2, 5)}`,
+        clean: true,
+        keepalive: 25,
+        connectTimeout: 6000,
+        reconnectPeriod: 3000
+      });
+      entry.client = client;
+      state.clients.push(entry);
+
+      client.on("connect", () => {
+        if (!state.authenticated || state.roomTopic !== currentTopic) {
+          try { client.end(true); } catch (_) {}
+          return;
+        }
+        entry.connected = true;
+        client.subscribe(currentTopic, { qos: 0 }, (err) => {
+          if (err) return;
+          updateConnectionStatusUI();
+          announcePresence();
+        });
+      });
+
+      client.on("message", (topic, payload) => {
+        if (topic !== state.roomTopic || !state.authenticated) return;
+        handleIncomingMqtt(payload, brokerIdx);
+      });
+
+      client.on("offline", () => { entry.connected = false; updateConnectionStatusUI(); });
+      client.on("close",   () => { entry.connected = false; updateConnectionStatusUI(); });
+      client.on("error",   () => { entry.connected = false; updateConnectionStatusUI(); });
+    } catch (_) {
+      entry.connected = false;
+      state.clients.push(entry);
+    }
+  });
+
+  updateConnectionStatusUI();
+}
+
+async function publishSignal(payloadObj, preferredBrokerIdx = -1) {
+  const active = state.clients.filter(c => c.connected && c.client);
+  if (active.length === 0 || !state.roomTopic) return false;
+
+  const full = {
+    ...payloadObj,
+    from: MY_CLIENT_ID,
+    device: MY_DEVICE,
+    msgId: payloadObj.msgId || makeId("m"),
+    ts: payloadObj.ts || Date.now()
+  };
+  const encoded = await encodePacket(full);
+
+  if (preferredBrokerIdx >= 0 && state.clients[preferredBrokerIdx] && state.clients[preferredBrokerIdx].connected) {
+    try {
+      state.clients[preferredBrokerIdx].client.publish(state.roomTopic, encoded, { qos: 0 });
+      return true;
+    } catch (_) {}
+  }
+
+  let sentAny = false;
+  for (const entry of active) {
+    try {
+      entry.client.publish(state.roomTopic, encoded, { qos: 0 });
+      sentAny = true;
+    } catch (_) {}
+  }
+  return sentAny;
+}
+
+function publishByeSync() {
+  if (!state.roomTopic || !state.preEncodedByePacket) return;
+  for (const entry of state.clients) {
+    if (entry.connected && entry.client) {
+      try { entry.client.publish(state.roomTopic, state.preEncodedByePacket, { qos: 0 }); } catch (_) {}
+    }
+  }
+}
+
+function announcePresence() {
+  publishSignal({
+    type: "PRESENCE_HELLO",
+    memos: state.memos,
+    deletedMemos: state.deletedMemos
+  });
+}
+
+function updateConnectionStatusUI() {
+  const brokerCount = state.clients.filter(c => c.connected).length;
+  state.connectedBrokerCount = brokerCount;
+
+  if (brokerCount === 0) {
+    el.connDot.className = "w-2 h-2 rounded-full bg-amber-400 animate-pulse shrink-0";
+    el.connLabel.textContent = "연결 중";
+    return;
+  }
+
+  const peerCount = state.peers.size;
+  let p2pCount = 0;
+  for (const p of state.peers.values()) {
+    if (p.turboReady && p.dc && p.dc.readyState === "open") p2pCount++;
+  }
+
+  if (peerCount === 0) {
+    el.connDot.className = "w-2 h-2 rounded-full bg-cyan-400 shrink-0";
+    el.connLabel.textContent = "내 기기 대기";
+  } else if (p2pCount > 0) {
+    el.connDot.className = "w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34D399] shrink-0";
+    el.connLabel.textContent = `내 기기 ${peerCount}대 · P2P`;
+  } else {
+    el.connDot.className = "w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0";
+    el.connLabel.textContent = `내 기기 ${peerCount}대 · WSS`;
+  }
+}
+
+// ---------------- 다중 피어 WebRTC P2P 터보 엔진 ----------------
+function ensurePeer(peerId, deviceLabel, brokerIdx = -1) {
+  let peer = state.peers.get(peerId);
+  if (!peer) {
+    peer = {
+      id: peerId,
+      device: deviceLabel || "내 기기",
+      lastSeen: Date.now(),
+      brokerIdx: brokerIdx >= 0 ? brokerIdx : -1,
+      pc: null,
+      dc: null,
+      turboReady: false,
+      hasRemoteDesc: false,
+      pendingIce: [],
+      rxQueue: Promise.resolve(),
+      activeTurboTransferId: null
+    };
+    state.peers.set(peerId, peer);
+    updateConnectionStatusUI();
+  } else {
+    peer.lastSeen = Date.now();
+    if (deviceLabel) peer.device = deviceLabel;
+    if (brokerIdx >= 0 && state.clients[brokerIdx] && state.clients[brokerIdx].connected) {
+      peer.brokerIdx = brokerIdx;
+    }
+  }
+  return peer;
+}
+
+function closePeerWebRTC(peer) {
+  if (!peer) return;
+  peer.turboReady = false;
+  peer.hasRemoteDesc = false;
+  peer.pendingIce = [];
+  peer.activeTurboTransferId = null;
+  if (peer.dc) {
+    try { peer.dc.close(); } catch (_) {}
+    peer.dc = null;
+  }
+  if (peer.pc) {
+    try { peer.pc.close(); } catch (_) {}
+    peer.pc = null;
+  }
+}
+
+function maybeInitWebRTC(peer) {
+  if (typeof RTCPeerConnection === "undefined" || !peer) return;
+  if (peer.pc && peer.pc.connectionState !== "failed" && peer.pc.connectionState !== "closed") return;
+
+  // 충돌 방지: 클라이언트 ID가 사전순으로 작은 기기가 Offer 생성
+  const isOfferer = MY_CLIENT_ID < peer.id;
+  if (!isOfferer) return;
+
+  createPeerConnection(peer, true);
+}
+
+function createPeerConnection(peer, isOfferer) {
+  closePeerWebRTC(peer);
+  try {
+    const pc = new RTCPeerConnection(RTC_ICE_CONFIG);
+    peer.pc = pc;
+
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate && state.peers.has(peer.id)) {
+        publishSignal({
+          type: "RTC_CAND",
+          to: peer.id,
+          sigId: makeId("cand"),
+          cand: ev.candidate
+        });
+      }
+    };
+
+    pc.oniceconnectionstatechange = () => {
+      if (!peer.pc) return;
+      const st = peer.pc.iceConnectionState;
+      if (st === "failed" || st === "closed") {
+        closePeerWebRTC(peer);
+        updateConnectionStatusUI();
+      } else if (st === "disconnected") {
+        peer.turboReady = false;
+        updateConnectionStatusUI();
+      }
+    };
+
+    if (isOfferer) {
+      const dc = pc.createDataChannel("shoong_turbo", { ordered: true });
+      bindDataChannel(peer, dc);
+      pc.createOffer()
+        .then(offer => pc.setLocalDescription(offer))
+        .then(() => {
+          publishSignal({
+            type: "RTC_OFFER",
+            to: peer.id,
+            sigId: makeId("offer"),
+            sdp: pc.localDescription
+          });
+        })
+        .catch(() => {});
+    } else {
+      pc.ondatachannel = (ev) => {
+        bindDataChannel(peer, ev.channel);
+      };
+    }
+  } catch (_) {}
+}
+
+function bindDataChannel(peer, dc) {
+  peer.dc = dc;
+  dc.binaryType = "arraybuffer";
+  try { dc.bufferedAmountLowThreshold = 128 * 1024; } catch (_) {}
+
+  dc.onopen = () => {
+    peer.turboReady = true;
+    updateConnectionStatusUI();
+  };
+  dc.onclose = () => {
+    peer.turboReady = false;
+    updateConnectionStatusUI();
+  };
+  dc.onerror = () => {
+    peer.turboReady = false;
+    updateConnectionStatusUI();
+  };
+  dc.onmessage = (ev) => {
+    const data = ev.data;
+    peer.rxQueue = peer.rxQueue.then(() => handleTurboMessage(peer, data)).catch(() => {});
+  };
+}
+
+function flushPeerIce(peer) {
+  if (!peer || !peer.pc || !peer.hasRemoteDesc || peer.pendingIce.length === 0) return;
+  const list = peer.pendingIce.slice();
+  peer.pendingIce = [];
+  list.forEach(c => {
+    try { peer.pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {}); } catch (_) {}
+  });
+}
+
+function addBoundedSet(setObj, value, maxSize = 500) {
+  setObj.add(value);
+  if (setObj.size > maxSize) {
+    const first = setObj.values().next().value;
+    setObj.delete(first);
+  }
+}
+
+async function handleTurboMessage(peer, rawData) {
+  if (typeof rawData === "string") {
+    let msg;
+    try { msg = JSON.parse(rawData); } catch (_) { return; }
+
+    if (msg.cmd === "TURBO_META") {
+      peer.activeTurboTransferId = msg.id;
+      state.incomingTransfers.set(msg.id, {
+        meta: msg,
+        chunks: [],
+        receivedBytes: 0,
+        isTurbo: true,
+        fromDevice: peer.device,
+        lastUpdated: Date.now()
+      });
+      showTransferBar(`수신 중 · ${msg.name}`, 0);
+    } else if (msg.cmd === "TURBO_END") {
+      const tr = state.incomingTransfers.get(msg.id);
+      if (tr) {
+        const expected = Number(tr.meta.size) || 0;
+        if (tr.receivedBytes === expected) {
+          if (!state.completedTransferIds.has(msg.id)) {
+            addBoundedSet(state.completedTransferIds, msg.id, 400);
+            const blob = new Blob(tr.chunks, { type: tr.meta.mime || "application/octet-stream" });
+            registerSyncedFile({
+              name: tr.meta.name,
+              size: tr.meta.size,
+              mime: tr.meta.mime || "application/octet-stream",
+              blob,
+              ts: tr.meta.ts || Date.now(),
+              isMine: false,
+              device: tr.fromDevice
+            });
+          }
+          if (peer.dc && peer.dc.readyState === "open") {
+            try { peer.dc.send(JSON.stringify({ cmd: "TURBO_ACK", id: msg.id })); } catch (_) {}
+          }
+          publishSignal({ type: "FILE_ACK", to: peer.id, id: msg.id, seq: 999999 }, peer.brokerIdx);
+        }
+        state.incomingTransfers.delete(msg.id);
+        peer.activeTurboTransferId = null;
+        hideTransferBar();
+      } else if (state.completedTransferIds.has(msg.id)) {
+        if (peer.dc && peer.dc.readyState === "open") {
+          try { peer.dc.send(JSON.stringify({ cmd: "TURBO_ACK", id: msg.id })); } catch (_) {}
+        }
+      }
+    } else if (msg.cmd === "TURBO_ACK" && msg.id) {
+      resolveAck(`${peer.id}:${msg.id}:999999`, true);
+    }
+    return;
+  }
+
+  // 바이너리 청크 수신
+  const tid = peer.activeTurboTransferId;
+  if (!tid) return;
+  const tr = state.incomingTransfers.get(tid);
+  if (!tr) return;
+
+  let buf = null;
+  if (rawData instanceof ArrayBuffer) buf = rawData;
+  else if (typeof Blob !== "undefined" && rawData instanceof Blob) buf = await readBlobAsArrayBuffer(rawData);
+  if (!buf) return;
+
+  tr.chunks.push(new Uint8Array(buf));
+  tr.receivedBytes += buf.byteLength;
+  tr.lastUpdated = Date.now();
+  const pct = tr.meta.size > 0 ? Math.min(100, Math.round((tr.receivedBytes / tr.meta.size) * 100)) : 100;
+  showTransferBar(`수신 중 · ${tr.meta.name}`, pct);
+}
+
+// ---------------- MQTT 패킷 수신 라우터 ----------------
+async function handleIncomingMqtt(rawBytes, brokerIdx = -1) {
+  const msg = await decodePacket(rawBytes);
+  if (!msg || !msg.from || msg.from === MY_CLIENT_ID) return;
+  if (msg.to && msg.to !== MY_CLIENT_ID) return;
+
+  // 중복 패킷 제거
+  if (msg.msgId) {
+    if (state.seenMsgIds.has(msg.msgId)) return;
+    state.seenMsgIds.add(msg.msgId);
+    if (state.seenMsgIds.size > 1200) {
+      const first = state.seenMsgIds.values().next().value;
+      state.seenMsgIds.delete(first);
+    }
+  }
+
+  if (msg.type === "BYE") {
+    const existing = state.peers.get(msg.from);
+    if (existing) {
+      closePeerWebRTC(existing);
+      state.peers.delete(msg.from);
+      updateConnectionStatusUI();
+    }
+    return;
+  }
+
+  const peer = ensurePeer(msg.from, msg.device, brokerIdx);
+
+  switch (msg.type) {
+    case "PRESENCE_HELLO": {
+      if (Array.isArray(msg.memos)) mergeRemoteMemos(msg.memos, msg.deletedMemos || {});
+      publishSignal({
+        type: "PRESENCE_ACK",
+        to: msg.from,
+        memos: state.memos,
+        deletedMemos: state.deletedMemos
+      });
+      maybeInitWebRTC(peer);
+      break;
+    }
+
+    case "PRESENCE_ACK": {
+      if (Array.isArray(msg.memos)) mergeRemoteMemos(msg.memos, msg.deletedMemos || {});
+      maybeInitWebRTC(peer);
+      break;
+    }
+
+    case "HEARTBEAT": {
+      maybeInitWebRTC(peer);
+      break;
+    }
+
+    case "RTC_OFFER": {
+      if (msg.sigId && state.seenSignalIds.has(msg.sigId)) return;
+      if (msg.sigId) addBoundedSet(state.seenSignalIds, msg.sigId, 500);
+      createPeerConnection(peer, false);
+      if (!peer.pc) return;
+      peer.pc.setRemoteDescription(new RTCSessionDescription(msg.sdp))
+        .then(() => {
+          peer.hasRemoteDesc = true;
+          flushPeerIce(peer);
+          return peer.pc.createAnswer();
+        })
+        .then(ans => peer.pc.setLocalDescription(ans))
+        .then(() => {
+          publishSignal({
+            type: "RTC_ANSWER",
+            to: peer.id,
+            sigId: makeId("ans"),
+            sdp: peer.pc.localDescription
+          });
+        })
+        .catch(() => {});
+      break;
+    }
+
+    case "RTC_ANSWER": {
+      if (msg.sigId && state.seenSignalIds.has(msg.sigId)) return;
+      if (msg.sigId) addBoundedSet(state.seenSignalIds, msg.sigId, 500);
+      if (!peer.pc || peer.pc.signalingState !== "have-local-offer") return;
+      peer.pc.setRemoteDescription(new RTCSessionDescription(msg.sdp))
+        .then(() => {
+          peer.hasRemoteDesc = true;
+          flushPeerIce(peer);
+        })
+        .catch(() => {});
+      break;
+    }
+
+    case "RTC_CAND": {
+      if (msg.sigId && state.seenSignalIds.has(msg.sigId)) return;
+      if (msg.sigId) addBoundedSet(state.seenSignalIds, msg.sigId, 500);
+      if (peer.pc && peer.hasRemoteDesc) {
+        peer.pc.addIceCandidate(new RTCIceCandidate(msg.cand)).catch(() => {});
+      } else {
+        peer.pendingIce.push(msg.cand);
+      }
+      break;
+    }
+
+    // 실시간 채팅 & 클립보드 텍스트
+    case "CHAT_TEXT": {
+      if (typeof msg.text === "string" && msg.text.length > 0) {
+        appendChatTextBubble({
+          id: msg.msgId,
+          text: msg.text,
+          isMine: false,
+          device: peer.device,
+          ts: msg.ts || Date.now()
+        });
+        publishSignal({ type: "CHAT_ACK", to: peer.id, ackId: msg.msgId }, peer.brokerIdx);
+      }
+      break;
+    }
+
+    case "CHAT_ACK": {
+      if (msg.ackId) {
+        const pending = state.pendingChatAcks.get(msg.ackId);
+        if (pending) {
+          clearTimeout(pending.timer);
+          state.pendingChatAcks.delete(msg.ackId);
+        }
+        const entry = state.chatMessages.find(m => m.id === msg.ackId);
+        if (entry && entry.statusEl) {
+          entry.statusEl.textContent = "✓";
+          entry.statusEl.className = "text-[10px] font-bold text-cyan-400";
+        }
+      }
+      break;
+    }
+
+    // 독립 메모 동기화
+    case "MEMO_UPSERT": {
+      if (msg.memo && msg.memo.id) {
+        applyRemoteMemoUpsert(msg.memo);
+      }
+      break;
+    }
+
+    case "MEMO_DELETE": {
+      if (msg.memoId) {
+        applyRemoteMemoDelete(msg.memoId, msg.deletedAt || Date.now());
+      }
+      break;
+    }
+
+    // 파일 전송 폴백 (MQTT 8배치 무결성 파이프라인)
+    case "PING_END": {
+      if (msg.id && state.completedTransferIds.has(msg.id)) {
+        publishSignal({ type: "FILE_ACK", to: peer.id, id: msg.id, seq: 999999 }, peer.brokerIdx);
+      }
+      break;
+    }
+
+    case "FILE_META": {
+      if (!state.completedTransferIds.has(msg.id) && !state.incomingTransfers.has(msg.id)) {
+        state.incomingTransfers.set(msg.id, {
+          meta: msg,
+          chunks: new Array(msg.totalChunks),
+          receivedBytes: 0,
+          isTurbo: false,
+          fromDevice: peer.device,
+          lastUpdated: Date.now()
+        });
+        showTransferBar(`수신 중 · ${msg.name}`, 0);
+      }
+      publishSignal({ type: "FILE_ACK", to: peer.id, id: msg.id, seq: -1 }, peer.brokerIdx);
+      break;
+    }
+
+    case "FILE_CHUNK": {
+      const tr = state.incomingTransfers.get(msg.id);
+      if (tr && !tr.isTurbo && msg.seq >= 0 && msg.seq < tr.meta.totalChunks && !tr.chunks[msg.seq]) {
+        const bytes = base64ToUint8(msg.chunk);
+        tr.chunks[msg.seq] = bytes;
+        tr.receivedBytes += bytes.byteLength;
+        tr.lastUpdated = Date.now();
+        const pct = tr.meta.size > 0 ? Math.min(100, Math.round((tr.receivedBytes / tr.meta.size) * 100)) : 100;
+        showTransferBar(`수신 중 · ${tr.meta.name}`, pct);
+      }
+      break;
+    }
+
+    case "WINDOW_CHECK": {
+      const tr = state.incomingTransfers.get(msg.id);
+      if (tr && !tr.isTurbo) {
+        tr.lastUpdated = Date.now();
+        const missing = [];
+        for (let i = msg.startSeq; i <= msg.endSeq; i++) {
+          if (!tr.chunks[i]) missing.push(i);
+        }
+        publishSignal({
+          type: "WINDOW_ACK",
+          to: peer.id,
+          id: msg.id,
+          endSeq: msg.endSeq,
+          missing
+        }, peer.brokerIdx);
+      }
+      break;
+    }
+
+    case "FILE_END": {
+      if (state.completedTransferIds.has(msg.id)) {
+        publishSignal({ type: "FILE_ACK", to: peer.id, id: msg.id, seq: 999999 }, peer.brokerIdx);
+        return;
+      }
+      const tr = state.incomingTransfers.get(msg.id);
+      if (tr && !tr.isTurbo) {
+        for (let i = 0; i < tr.meta.totalChunks; i++) {
+          if (!tr.chunks[i]) return;
+        }
+        addBoundedSet(state.completedTransferIds, msg.id, 400);
+        const blob = new Blob(tr.chunks, { type: tr.meta.mime || "application/octet-stream" });
+        registerSyncedFile({
+          name: tr.meta.name,
+          size: tr.meta.size,
+          mime: tr.meta.mime || "application/octet-stream",
+          blob,
+          ts: tr.meta.ts || Date.now(),
+          isMine: false,
+          device: tr.fromDevice
+        });
+        state.incomingTransfers.delete(msg.id);
+        hideTransferBar();
+        publishSignal({ type: "FILE_ACK", to: peer.id, id: msg.id, seq: 999999 }, peer.brokerIdx);
+      }
+      break;
+    }
+
+    case "FILE_ACK": {
+      resolveAck(`${peer.id}:${msg.id}:${msg.seq}`, true);
+      break;
+    }
+
+    case "WINDOW_ACK": {
+      resolveAck(`${peer.id}:${msg.id}:win:${msg.endSeq}`, msg.missing || []);
+      break;
+    }
+  }
+}
+
+// ---------------- ACK 유틸 & 파일 전송 엔진 (WebRTC P2P 우선 → MQTT 폴백) ----------------
+function resolveAck(key, val) {
+  const entry = state.pendingAcks.get(key);
+  if (entry) {
+    state.pendingAcks.delete(key);
+    entry.resolve(val);
+  }
+}
+
+function sendControlWithAck(peerId, packetObj, expectedKey, maxRetries = ACK_MAX_RETRIES) {
+  return new Promise((resolve) => {
+    let attempts = 0;
+    let timer = null;
+    let settled = false;
+
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      state.pendingAcks.delete(expectedKey);
+      resolve(val);
+    };
+
+    state.pendingAcks.set(expectedKey, { resolve: finish });
+
+    const attempt = () => {
+      if (settled || !state.peers.has(peerId)) { finish(false); return; }
+      if (attempts >= maxRetries) { finish(false); return; }
+      attempts++;
+      const p = state.peers.get(peerId);
+      const preferred = attempts <= 2 && p ? p.brokerIdx : -1;
+      publishSignal({ ...packetObj, to: peerId }, preferred);
+      timer = setTimeout(attempt, ACK_RETRY_INTERVAL);
+    };
+    attempt();
+  });
+}
+
+function checkWindowWithAck(peerId, transferId, startSeq, endSeq) {
+  return new Promise((resolve) => {
+    const key = `${peerId}:${transferId}:win:${endSeq}`;
+    let attempts = 0;
+    let timer = null;
+    let settled = false;
+
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      state.pendingAcks.delete(key);
+      resolve(val);
+    };
+
+    state.pendingAcks.set(key, { resolve: finish });
+
+    const attempt = () => {
+      if (settled || !state.peers.has(peerId)) { finish(null); return; }
+      if (attempts >= ACK_MAX_RETRIES) { finish(null); return; }
+      attempts++;
+      const p = state.peers.get(peerId);
+      const preferred = attempts <= 2 && p ? p.brokerIdx : -1;
+      publishSignal({
+        type: "WINDOW_CHECK",
+        to: peerId,
+        id: transferId,
+        startSeq,
+        endSeq
+      }, preferred);
+      timer = setTimeout(attempt, ACK_RETRY_INTERVAL);
+    };
+    attempt();
+  });
+}
+
+function waitForTurboBufferDrain(dc) {
+  return new Promise((resolve) => {
+    if (!dc || dc.readyState !== "open" || dc.bufferedAmount <= TURBO_BUFFER_HIGH) {
+      resolve();
+      return;
+    }
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(t);
+      if (dc) dc.onbufferedamountlow = null;
+      resolve();
+    };
+    const t = setTimeout(done, 50);
+    dc.onbufferedamountlow = done;
+  });
+}
+
+function enqueueFilesToSend(fileList) {
+  const files = Array.from(fileList || []).filter(Boolean);
+  if (!files.length) return;
+  files.forEach(f => state.sendQueue.push(f));
+  if (!state.isSendingQueue) processSendQueue();
+}
+
+async function processSendQueue() {
+  state.isSendingQueue = true;
+  try {
+    while (state.sendQueue.length > 0 && state.authenticated) {
+      const file = state.sendQueue.shift();
+      const ts = Date.now();
+      const mime = file.type || "application/octet-stream";
+
+      // 내 화면(채팅 + 미디어/파일 목록)에 즉시 등록
+      registerSyncedFile({
+        name: file.name,
+        size: file.size,
+        mime,
+        blob: file,
+        ts,
+        isMine: true,
+        device: MY_DEVICE
+      });
+
+      const onlinePeers = Array.from(state.peers.values());
+      for (const peer of onlinePeers) {
+        if (!state.peers.has(peer.id)) continue;
+        await sendFileToPeer(peer, file, ts);
+      }
+    }
+  } finally {
+    state.isSendingQueue = false;
+    hideTransferBar();
+  }
+}
+
+async function sendFileToPeer(peer, file, ts) {
+  const mime = file.type || "application/octet-stream";
+
+  // 경로 A: WebRTC P2P 직통 터보 (32KB Raw Binary)
+  if (peer.turboReady && peer.dc && peer.dc.readyState === "open") {
+    const turboId = makeId("tb");
+    showTransferBar(`P2P 전송 · ${file.name}`, 0);
+    try {
+      peer.dc.send(JSON.stringify({
+        cmd: "TURBO_META",
+        id: turboId,
+        name: file.name,
+        size: file.size,
+        mime,
+        ts
+      }));
+
+      let offset = 0;
+      while (offset < file.size) {
+        if (!peer.turboReady || !peer.dc || peer.dc.readyState !== "open") {
+          throw new Error("TURBO_CLOSED");
+        }
+        if (peer.dc.bufferedAmount > TURBO_BUFFER_HIGH) {
+          await waitForTurboBufferDrain(peer.dc);
+          continue;
+        }
+        const buf = await readBlobAsArrayBuffer(file.slice(offset, offset + TURBO_CHUNK_SIZE));
+        if (!peer.dc || peer.dc.readyState !== "open") throw new Error("TURBO_CLOSED");
+        peer.dc.send(buf);
+        offset += buf.byteLength;
+        const pct = file.size > 0 ? Math.min(100, Math.round((offset / file.size) * 100)) : 100;
+        showTransferBar(`P2P 전송 · ${file.name}`, pct);
+      }
+
+      if (!peer.dc || peer.dc.readyState !== "open") throw new Error("TURBO_CLOSED");
+      peer.dc.send(JSON.stringify({ cmd: "TURBO_END", id: turboId }));
+
+      const ackOk = await sendControlWithAck(
+        peer.id,
+        { type: "PING_END", id: turboId },
+        `${peer.id}:${turboId}:999999`,
+        8
+      );
+      if (ackOk) return true;
+      throw new Error("TURBO_ACK_TIMEOUT");
+    } catch (_) {
+      peer.turboReady = false;
+      updateConnectionStatusUI();
+    }
+  }
+
+  // 경로 B: MQTT WSS 청크 폴백 (20KB x 8배치 무결성 검증)
+  if (!state.peers.has(peer.id)) return false;
+  const transferId = makeId("mq");
+  const totalChunks = file.size === 0 ? 0 : Math.ceil(file.size / MQTT_CHUNK_SIZE);
+  showTransferBar(`WSS 전송 · ${file.name}`, 0);
+
+  const metaOk = await sendControlWithAck(
+    peer.id,
+    {
+      type: "FILE_META",
+      id: transferId,
+      name: file.name,
+      size: file.size,
+      mime,
+      totalChunks,
+      ts
+    },
+    `${peer.id}:${transferId}:-1`
+  );
+  if (!metaOk) return false;
+
+  for (let winStart = 0; winStart < totalChunks && state.peers.has(peer.id); winStart += MQTT_WINDOW_SIZE) {
+    const winEnd = Math.min(totalChunks - 1, winStart + MQTT_WINDOW_SIZE - 1);
+    const cache = {};
+
+    for (let seq = winStart; seq <= winEnd && state.peers.has(peer.id); seq++) {
+      const offset = seq * MQTT_CHUNK_SIZE;
+      const buf = await readBlobAsArrayBuffer(file.slice(offset, offset + MQTT_CHUNK_SIZE));
+      const b64 = uint8ToBase64(new Uint8Array(buf));
+      cache[seq] = b64;
+
+      publishSignal({
+        type: "FILE_CHUNK",
+        to: peer.id,
+        id: transferId,
+        seq,
+        chunk: b64
+      }, peer.brokerIdx);
+
+      const pct = Math.min(100, Math.round(((seq + 1) / totalChunks) * 100));
+      showTransferBar(`WSS 전송 · ${file.name}`, pct);
+      await new Promise(r => setTimeout(r, 15));
+    }
+
+    let rounds = 0;
+    while (state.peers.has(peer.id)) {
+      const missing = await checkWindowWithAck(peer.id, transferId, winStart, winEnd);
+      if (missing === null) return false;
+      if (missing.length === 0) break;
+      rounds++;
+      if (rounds > 6) return false;
+      for (const mSeq of missing) {
+        if (cache[mSeq] !== undefined) {
+          publishSignal({
+            type: "FILE_CHUNK",
+            to: peer.id,
+            id: transferId,
+            seq: mSeq,
+            chunk: cache[mSeq]
+          }, peer.brokerIdx);
+          await new Promise(r => setTimeout(r, 18));
+        }
+      }
+    }
+  }
+
+  if (!state.peers.has(peer.id)) return false;
+  return await sendControlWithAck(
+    peer.id,
+    { type: "FILE_END", id: transferId },
+    `${peer.id}:${transferId}:999999`
+  );
+}
+
+function showTransferBar(label, pct) {
+  el.transferBar.classList.remove("hidden");
+  el.transferLabel.textContent = label;
+  el.transferFill.style.width = `${pct}%`;
+  el.transferPct.textContent = `${pct}%`;
+}
+
+function hideTransferBar() {
+  el.transferBar.classList.add("hidden");
+}
+
+// ---------------- 파일 분기 등록 (채팅 기록 + 미디어 갤러리 / 파일 목록) ----------------
+function registerSyncedFile({ name, size, mime, blob, ts, isMine, device }) {
+  const { category, isVideo, ext } = classifyFileKind(name, mime);
+  const url = URL.createObjectURL(blob);
+  const item = {
+    id: makeId(category === "media" ? "med" : "fil"),
+    name,
+    size,
+    mime,
+    ext,
+    ts,
+    blob,
+    url,
+    isVideo,
+    fromDevice: isMine ? "나" : (device || "내 기기")
+  };
+
+  if (category === "media") {
+    state.mediaItems.unshift(item);
+    renderMediaGallery();
+  } else {
+    state.fileItems.unshift(item);
+    renderFileTable();
+  }
+
+  appendChatFileRecord({ item, category, isMine });
+}
+
+function revokeAllObjectUrls() {
+  state.mediaItems.forEach(i => { try { URL.revokeObjectURL(i.url); } catch (_) {} });
+  state.fileItems.forEach(i => { try { URL.revokeObjectURL(i.url); } catch (_) {} });
+}
+
+// ---------------- 채팅창 (텍스트 전송 · 말풍선 · 컨텍스트 메뉴) ----------------
+function autoResizeChatInput(ta) {
+  ta.style.height = "auto";
+  ta.style.height = Math.min(128, Math.max(40, ta.scrollHeight)) + "px";
+}
+
+function handleChatKeydown(e) {
+  if (e.isComposing || e.keyCode === 229) return;
+  if (!IS_MOBILE && e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    sendChatText();
+  }
+}
+
+function triggerFilePicker() {
+  el.fileInput.click();
+}
+
+function handleFileInputChange(e) {
+  const files = e.target.files;
+  if (files && files.length > 0) enqueueFilesToSend(files);
+  e.target.value = "";
+}
+
+async function sendChatText() {
+  const raw = el.chatInput.value;
+  if (!raw.trim()) {
+    el.chatInput.focus();
+    return;
+  }
+  if (raw.length > MAX_TEXT_LENGTH) {
+    showToast("최대 10만 자까지 전송 가능합니다.", "warn");
+    return;
+  }
+
+  const msgId = makeId("txt");
+  const ts = Date.now();
+  el.chatInput.value = "";
+  autoResizeChatInput(el.chatInput);
+
+  appendChatTextBubble({
+    id: msgId,
+    text: raw,
+    isMine: true,
+    device: MY_DEVICE,
+    ts
+  });
+
+  if (state.connectedBrokerCount > 0) {
+    const payload = { type: "CHAT_TEXT", text: raw, msgId, ts };
+    await publishSignal(payload);
+
+    if (state.peers.size > 0) {
+      const scheduleRetry = (left) => {
+        return setTimeout(async () => {
+          if (!state.pendingChatAcks.has(msgId)) return;
+          if (left <= 0 || state.peers.size === 0) {
+            state.pendingChatAcks.delete(msgId);
+            return;
+          }
+          await publishSignal(payload);
+          const item = state.pendingChatAcks.get(msgId);
+          if (item) item.timer = scheduleRetry(left - 1);
+        }, 1800);
+      };
+      state.pendingChatAcks.set(msgId, { timer: scheduleRetry(2) });
+    }
+  }
+  if (!IS_MOBILE) el.chatInput.focus();
+}
+
+function appendChatTextBubble({ id, text, isMine, device, ts }) {
+  const wrapper = document.createElement("div");
+  wrapper.className = `msg-pop flex flex-col ${isMine ? "items-end" : "items-start"}`;
+
+  const meta = document.createElement("div");
+  meta.className = "text-[11px] font-bold text-slate-400 px-1 mb-0.5";
+  meta.textContent = `${isMine ? "나" : device} · ${formatTimeHHMM(ts)}`;
+  wrapper.appendChild(meta);
+
+  const bubble = document.createElement("div");
+  bubble.className = isMine
+    ? "max-w-[88%] rounded-2xl rounded-tr-sm px-3.5 py-2.5 bg-cyan-950/85 border border-cyan-500/45 shadow-md"
+    : "max-w-[88%] rounded-2xl rounded-tl-sm px-3.5 py-2.5 bg-slate-900/95 border border-slate-700/80 shadow-md";
+
+  const body = document.createElement("div");
+  body.className = "text-sm text-slate-100 whitespace-pre-wrap break-words leading-relaxed select-text";
+  body.textContent = text;
+  bubble.appendChild(body);
+
+  const foot = document.createElement("div");
+  foot.className = "mt-2 pt-1.5 border-t border-white/10 flex items-center justify-between gap-2";
+
+  const statusEl = document.createElement("span");
+  statusEl.className = "text-[10px] font-bold text-slate-500";
+  statusEl.textContent = isMine ? (state.peers.size > 0 ? "전송" : "로컬") : "";
+  foot.appendChild(statusEl);
+
+  const actions = document.createElement("div");
+  actions.className = "flex items-center gap-1.5 shrink-0";
+
+  const safeUrl = extractFirstSafeUrl(text);
+  if (safeUrl) {
+    const a = document.createElement("a");
+    a.href = safeUrl;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.className = "px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-600/70 text-[11px] font-extrabold text-cyan-300 transition";
+    a.textContent = "열기";
+    actions.appendChild(a);
+  }
+
+  const copyBtn = document.createElement("button");
+  copyBtn.type = "button";
+  copyBtn.className = "px-2 py-0.5 rounded-md bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/45 text-[11px] font-extrabold text-cyan-100 transition";
+  copyBtn.textContent = "복사";
+  copyBtn.addEventListener("click", async () => {
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
+      copyBtn.textContent = "복사됨";
+      setTimeout(() => { copyBtn.textContent = "복사"; }, 1300);
+    }
+  });
+  actions.appendChild(copyBtn);
+
+  foot.appendChild(actions);
+  bubble.appendChild(foot);
+
+  // 우클릭(PC) 및 길게 누르기(모바일) → 컨텍스트 메뉴([메모로 저장])
+  attachBubbleContextTrigger(bubble, text);
+
+  wrapper.appendChild(bubble);
+  el.chatList.appendChild(wrapper);
+  el.chatList.scrollTop = el.chatList.scrollHeight;
+
+  state.chatMessages.push({ id, kind: "text", text, isMine, device, ts, statusEl });
+}
+
+function appendChatFileRecord({ item, category, isMine }) {
+  const wrapper = document.createElement("div");
+  wrapper.className = `msg-pop flex flex-col ${isMine ? "items-end" : "items-start"}`;
+
+  const meta = document.createElement("div");
+  meta.className = "text-[11px] font-bold text-slate-400 px-1 mb-0.5";
+  meta.textContent = `${item.fromDevice} · ${formatTimeHHMM(item.ts)}`;
+  wrapper.appendChild(meta);
+
+  const card = document.createElement("button");
+  card.type = "button";
+  card.className = "max-w-[85%] text-left flex items-center gap-2.5 px-3 py-2 rounded-xl bg-slate-900/90 hover:bg-slate-800/95 border border-slate-700/80 hover:border-cyan-500/50 transition";
+  card.addEventListener("click", () => {
+    if (category === "media") openMediaLightbox(item.id);
+    else openFilePreviewOrDownload(item.id);
+  });
+
+  const tag = document.createElement("span");
+  tag.className = category === "media"
+    ? "px-1.5 py-0.5 rounded bg-pink-500/20 text-pink-300 text-[10px] font-extrabold uppercase shrink-0"
+    : "px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 text-[10px] font-extrabold uppercase shrink-0";
+  tag.textContent = category === "media" ? (item.isVideo ? "영상" : "사진") : item.ext;
+
+  const nameSpan = document.createElement("span");
+  nameSpan.className = "text-xs font-bold text-slate-200 truncate";
+  nameSpan.textContent = item.name;
+
+  const sizeSpan = document.createElement("span");
+  sizeSpan.className = "text-[11px] font-mono text-slate-400 shrink-0";
+  sizeSpan.textContent = formatBytes(item.size);
+
+  card.appendChild(tag);
+  card.appendChild(nameSpan);
+  card.appendChild(sizeSpan);
+  wrapper.appendChild(card);
+
+  el.chatList.appendChild(wrapper);
+  el.chatList.scrollTop = el.chatList.scrollHeight;
+}
+
+// ---------------- 컨텍스트 메뉴 (우클릭 / 모바일 롱프레스) ----------------
+function attachBubbleContextTrigger(targetEl, text) {
+  targetEl.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    openChatContextMenu(e.clientX, e.clientY, text);
+  });
+
+  let pressTimer = null;
+  let startX = 0;
+  let startY = 0;
+
+  targetEl.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    startX = t.clientX;
+    startY = t.clientY;
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(() => {
+      openChatContextMenu(startX, startY, text);
+    }, 520);
+  }, { passive: true });
+
+  targetEl.addEventListener("touchmove", (e) => {
+    if (!pressTimer || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    if (Math.hypot(t.clientX - startX, t.clientY - startY) > 10) {
+      clearTimeout(pressTimer);
+      pressTimer = null;
+    }
+  }, { passive: true });
+
+  const cancelTouch = () => {
+    if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+  };
+  targetEl.addEventListener("touchend", cancelTouch);
+  targetEl.addEventListener("touchcancel", cancelTouch);
+}
+
+function openChatContextMenu(x, y, text) {
+  state.contextMsgText = text;
+  state.contextOpenedAt = Date.now();
+  const menu = el.chatContextMenu;
+  menu.classList.remove("hidden");
+
+  const mw = menu.offsetWidth || 150;
+  const mh = menu.offsetHeight || 80;
+  const clampedX = Math.min(window.innerWidth - mw - 8, Math.max(8, x));
+  const clampedY = Math.min(window.innerHeight - mh - 8, Math.max(8, y));
+  menu.style.left = clampedX + "px";
+  menu.style.top = clampedY + "px";
+}
+
+function closeChatContextMenu() {
+  el.chatContextMenu.classList.add("hidden");
+  state.contextMsgText = "";
+}
+
+function saveContextMsgToMemo() {
+  const fullText = state.contextMsgText;
+  closeChatContextMenu();
+  if (!fullText) return;
+
+  const firstLine = (fullText.split(/\r?\n/).find(l => l.trim().length > 0) || "제목 없음").trim().slice(0, 60);
+  const memo = {
+    id: makeId("memo"),
+    title: firstLine,
+    content: fullText,
+    updatedAt: Date.now()
+  };
+
+  state.memos.unshift(memo);
+  persistMemosToLocal();
+  renderMemoDropdownList();
+  publishSignal({ type: "MEMO_UPSERT", memo });
+  showToast("메모함에 저장되었습니다.", "success");
+}
+
+async function copyContextMsg() {
+  const txt = state.contextMsgText;
+  closeChatContextMenu();
+  if (!txt) return;
+  const ok = await copyTextToClipboard(txt);
+  if (ok) showToast("복사되었습니다.", "success");
+}
+
+// ---------------- 독립 메모장 (리스트 드롭다운 + 2배 크기 리사이즈 팝업 + 실시간 동기화) ----------------
+function loadMemosFromLocal() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(MEMO_STORAGE_KEY) || "[]");
+    state.memos = Array.isArray(raw) ? raw.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)) : [];
+  } catch (_) {
+    state.memos = [];
+  }
+  try {
+    const del = JSON.parse(localStorage.getItem(MEMO_DELETED_KEY) || "{}");
+    state.deletedMemos = del && typeof del === "object" ? del : {};
+  } catch (_) {
+    state.deletedMemos = {};
+  }
+}
+
+function persistMemosToLocal() {
+  try {
+    localStorage.setItem(MEMO_STORAGE_KEY, JSON.stringify(state.memos));
+    localStorage.setItem(MEMO_DELETED_KEY, JSON.stringify(state.deletedMemos));
+  } catch (_) {}
+}
+
+function mergeRemoteMemos(remoteMemos, remoteDeleted) {
+  let changed = false;
+
+  for (const [id, delTs] of Object.entries(remoteDeleted || {})) {
+    if (!state.deletedMemos[id] || delTs > state.deletedMemos[id]) {
+      state.deletedMemos[id] = delTs;
+      changed = true;
+    }
+  }
+
+  for (const rm of remoteMemos) {
+    if (!rm || !rm.id) continue;
+    const delTs = state.deletedMemos[rm.id] || 0;
+    if (delTs >= (rm.updatedAt || 0)) continue;
+
+    const idx = state.memos.findIndex(m => m.id === rm.id);
+    if (idx === -1) {
+      state.memos.push(rm);
+      changed = true;
+    } else if ((rm.updatedAt || 0) > (state.memos[idx].updatedAt || 0)) {
+      state.memos[idx] = rm;
+      changed = true;
+    }
+  }
+
+  const beforeLen = state.memos.length;
+  state.memos = state.memos.filter(m => (state.deletedMemos[m.id] || 0) < (m.updatedAt || 0));
+  if (state.memos.length !== beforeLen) changed = true;
+
+  if (changed) {
+    state.memos.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    persistMemosToLocal();
+    renderMemoDropdownList();
+  }
+}
+
+function applyRemoteMemoUpsert(memo) {
+  const delTs = state.deletedMemos[memo.id] || 0;
+  if (delTs >= (memo.updatedAt || 0)) return;
+  const idx = state.memos.findIndex(m => m.id === memo.id);
+  if (idx === -1) state.memos.unshift(memo);
+  else if ((memo.updatedAt || 0) >= (state.memos[idx].updatedAt || 0)) state.memos[idx] = memo;
+  state.memos.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  persistMemosToLocal();
+  renderMemoDropdownList();
+}
+
+function applyRemoteMemoDelete(memoId, deletedAt) {
+  state.deletedMemos[memoId] = Math.max(state.deletedMemos[memoId] || 0, deletedAt);
+  state.memos = state.memos.filter(m => m.id !== memoId);
+  persistMemosToLocal();
+  renderMemoDropdownList();
+  if (state.editingMemoId === memoId) closeMemoPopup();
+}
+
+function toggleMemoDropdown(e) {
+  if (e) e.stopPropagation();
+  el.memoDropdown.classList.toggle("hidden");
+  if (!el.memoDropdown.classList.contains("hidden")) {
+    renderMemoDropdownList();
+  }
+}
+
+function closeMemoDropdown() {
+  el.memoDropdown.classList.add("hidden");
+}
+
+function renderMemoDropdownList() {
+  el.memoCountBadge.textContent = String(state.memos.length);
+  el.memoTitleList.innerHTML = "";
+
+  if (state.memos.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "px-3 py-5 text-center text-xs text-slate-500";
+    empty.textContent = "비어 있음";
+    el.memoTitleList.appendChild(empty);
+    return;
+  }
+
+  state.memos.forEach((memo) => {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "w-full px-3 py-2.5 text-left text-xs font-bold text-slate-200 hover:bg-cyan-500/15 hover:text-cyan-200 truncate transition block";
+    row.textContent = memo.title || "제목 없음";
+    row.title = memo.title || "제목 없음";
+
+    // 데스크톱 더블 클릭, 모바일/터치 기기 단일 탭으로 편집 팝업 오픈
+    row.addEventListener("dblclick", () => openMemoPopup(memo.id));
+    if (IS_TOUCH_DEVICE) {
+      row.addEventListener("click", () => openMemoPopup(memo.id));
+    }
+    el.memoTitleList.appendChild(row);
+  });
+}
+
+function openNewMemoPopup() {
+  closeMemoDropdown();
+  state.editingMemoId = null;
+  el.memoTitleInput.value = "";
+  el.memoBodyInput.value = "";
+  el.memoDeleteBtn.classList.add("hidden");
+  el.memoPopupOverlay.classList.remove("hidden");
+  el.memoPopupOverlay.classList.add("flex");
+  setTimeout(() => el.memoTitleInput.focus(), 30);
+}
+
+function openMemoPopup(memoId) {
+  const memo = state.memos.find(m => m.id === memoId);
+  if (!memo) return;
+  closeMemoDropdown();
+  state.editingMemoId = memo.id;
+  el.memoTitleInput.value = memo.title || "";
+  el.memoBodyInput.value = memo.content || "";
+  el.memoDeleteBtn.classList.remove("hidden");
+  el.memoPopupOverlay.classList.remove("hidden");
+  el.memoPopupOverlay.classList.add("flex");
+  setTimeout(() => el.memoBodyInput.focus(), 30);
+}
+
+function closeMemoPopup() {
+  el.memoPopupOverlay.classList.add("hidden");
+  el.memoPopupOverlay.classList.remove("flex");
+  state.editingMemoId = null;
+}
+
+function saveCurrentMemo() {
+  const content = el.memoBodyInput.value;
+  let title = (el.memoTitleInput.value || "").trim();
+  if (!title) {
+    title = (content.split(/\r?\n/).find(l => l.trim().length > 0) || "제목 없음").trim().slice(0, 60);
+  }
+  const now = Date.now();
+
+  let targetMemo;
+  if (state.editingMemoId) {
+    const idx = state.memos.findIndex(m => m.id === state.editingMemoId);
+    if (idx !== -1) {
+      state.memos[idx] = { ...state.memos[idx], title, content, updatedAt: now };
+      targetMemo = state.memos[idx];
+    }
+  }
+  if (!targetMemo) {
+    targetMemo = { id: makeId("memo"), title, content, updatedAt: now };
+    state.memos.unshift(targetMemo);
+  }
+
+  state.memos.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  persistMemosToLocal();
+  renderMemoDropdownList();
+  publishSignal({ type: "MEMO_UPSERT", memo: targetMemo });
+  closeMemoPopup();
+  showToast("메모 저장됨", "success");
+}
+
+function deleteCurrentMemo() {
+  if (!state.editingMemoId) return;
+  const id = state.editingMemoId;
+  const now = Date.now();
+  state.deletedMemos[id] = now;
+  state.memos = state.memos.filter(m => m.id !== id);
+  persistMemosToLocal();
+  renderMemoDropdownList();
+  publishSignal({ type: "MEMO_DELETE", memoId: id, deletedAt: now });
+  closeMemoPopup();
+  showToast("메모 삭제됨", "info");
+}
+
+// ---------------- 우측 상단 25%: 미디어 갤러리 ----------------
+function renderMediaGallery() {
+  const count = state.mediaItems.length;
+  el.mediaCountBadge.textContent = String(count);
+  el.mobMediaCount.textContent = String(count);
+
+  // 유효하지 않은 선택 ID 정리
+  const validIds = new Set(state.mediaItems.map(i => i.id));
+  for (const id of Array.from(state.selectedMediaIds)) {
+    if (!validIds.has(id)) state.selectedMediaIds.delete(id);
+  }
+
+  el.mediaGrid.innerHTML = "";
+  state.mediaItems.forEach((item) => {
+    const selected = state.selectedMediaIds.has(item.id);
+    const tile = document.createElement("div");
+    tile.className = `group relative aspect-square rounded-xl overflow-hidden bg-slate-950 border transition cursor-pointer ${
+      selected ? "border-cyan-400 ring-1 ring-cyan-400/60" : "border-slate-800 hover:border-cyan-500/50"
+    }`;
+    tile.addEventListener("click", () => openMediaLightbox(item.id));
+
+    if (item.isVideo) {
+      const vid = document.createElement("video");
+      vid.src = item.url + "#t=0.001";
+      vid.muted = true;
+      vid.playsInline = true;
+      vid.preload = "metadata";
+      vid.className = "w-full h-full object-cover";
+      tile.appendChild(vid);
+
+      const playBadge = document.createElement("div");
+      playBadge.className = "absolute inset-0 flex items-center justify-center pointer-events-none";
+      playBadge.innerHTML = `<div class="w-9 h-9 rounded-full bg-slate-950/75 border border-white/30 flex items-center justify-center text-white text-xs pl-0.5 shadow-lg">▶</div>`;
+      tile.appendChild(playBadge);
+    } else {
+      const img = document.createElement("img");
+      img.src = item.url;
+      img.alt = item.name;
+      img.loading = "lazy";
+      img.className = "w-full h-full object-cover";
+      tile.appendChild(img);
+    }
+
+    // 좌상단 체크박스
+    const chkWrap = document.createElement("label");
+    chkWrap.className = "absolute top-1.5 left-1.5 z-10 w-6 h-6 rounded-md bg-slate-950/75 border border-slate-600/80 flex items-center justify-center cursor-pointer";
+    chkWrap.addEventListener("click", (e) => e.stopPropagation());
+    const chk = document.createElement("input");
+    chk.type = "checkbox";
+    chk.className = "chk-neon w-3.5 h-3.5";
+    chk.checked = selected;
+    chk.addEventListener("change", () => {
+      if (chk.checked) state.selectedMediaIds.add(item.id);
+      else state.selectedMediaIds.delete(item.id);
+      tile.className = `group relative aspect-square rounded-xl overflow-hidden bg-slate-950 border transition cursor-pointer ${
+        chk.checked ? "border-cyan-400 ring-1 ring-cyan-400/60" : "border-slate-800 hover:border-cyan-500/50"
+      }`;
+      syncSelectionControls("media");
+    });
+    chkWrap.appendChild(chk);
+    tile.appendChild(chkWrap);
+
+    // 하단 메타 (시간 + 확장자)
+    const overlay = document.createElement("div");
+    overlay.className = "absolute inset-x-0 bottom-0 px-2 py-1 bg-gradient-to-t from-slate-950/95 via-slate-950/60 to-transparent flex items-center justify-between text-[10px] font-bold pointer-events-none";
+    const timeEl = document.createElement("span");
+    timeEl.className = "text-slate-300 font-mono";
+    timeEl.textContent = formatTimeHHMM(item.ts);
+    const extEl = document.createElement("span");
+    extEl.className = "px-1 rounded bg-slate-900/90 text-cyan-300 uppercase";
+    extEl.textContent = item.ext;
+    overlay.appendChild(timeEl);
+    overlay.appendChild(extEl);
+    tile.appendChild(overlay);
+
+    el.mediaGrid.appendChild(tile);
+  });
+
+  syncSelectionControls("media");
+}
+
+function toggleSelectAllMedia(checked) {
+  state.selectedMediaIds.clear();
+  if (checked) state.mediaItems.forEach(i => state.selectedMediaIds.add(i.id));
+  renderMediaGallery();
+}
+
+// ---------------- 우측 하단 25%: 전송 파일 목록 ----------------
+function renderFileTable() {
+  const count = state.fileItems.length;
+  el.fileCountBadge.textContent = String(count);
+  el.mobFileCount.textContent = String(count);
+
+  const validIds = new Set(state.fileItems.map(i => i.id));
+  for (const id of Array.from(state.selectedFileIds)) {
+    if (!validIds.has(id)) state.selectedFileIds.delete(id);
+  }
+
+  el.fileTableBody.innerHTML = "";
+  state.fileItems.forEach((item) => {
+    const selected = state.selectedFileIds.has(item.id);
+    const previewMode = getPreviewMode(item);
+
+    const tr = document.createElement("tr");
+    tr.className = `${selected ? "bg-cyan-500/10" : "hover:bg-slate-900/70"} transition cursor-pointer`;
+    tr.addEventListener("click", () => openFilePreviewOrDownload(item.id));
+
+    // 체크박스
+    const tdChk = document.createElement("td");
+    tdChk.className = "py-2 pl-3 pr-1";
+    tdChk.addEventListener("click", (e) => e.stopPropagation());
+    const chk = document.createElement("input");
+    chk.type = "checkbox";
+    chk.className = "chk-neon w-3.5 h-3.5 align-middle";
+    chk.checked = selected;
+    chk.addEventListener("change", () => {
+      if (chk.checked) state.selectedFileIds.add(item.id);
+      else state.selectedFileIds.delete(item.id);
+      tr.className = `${chk.checked ? "bg-cyan-500/10" : "hover:bg-slate-900/70"} transition cursor-pointer`;
+      syncSelectionControls("file");
+    });
+    tdChk.appendChild(chk);
+
+    // 파일명
+    const tdName = document.createElement("td");
+    tdName.className = "py-2 px-2 max-w-[160px] sm:max-w-[220px] truncate font-bold text-slate-200";
+    tdName.textContent = item.name;
+    tdName.title = item.name;
+
+    // 날짜
+    const tdDate = document.createElement("td");
+    tdDate.className = "py-2 px-2 font-mono text-[11px] text-slate-400 whitespace-nowrap";
+    tdDate.textContent = formatShortDate(item.ts);
+
+    // 종류
+    const tdExt = document.createElement("td");
+    tdExt.className = "py-2 px-2 whitespace-nowrap";
+    const badge = document.createElement("span");
+    badge.className = "px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-extrabold text-cyan-300 uppercase";
+    badge.textContent = item.ext;
+    tdExt.appendChild(badge);
+
+    // 용량
+    const tdSize = document.createElement("td");
+    tdSize.className = "py-2 px-2 font-mono text-[11px] text-slate-300 whitespace-nowrap text-right";
+    tdSize.textContent = formatBytes(item.size);
+
+    // 관리
+    const tdAct = document.createElement("td");
+    tdAct.className = "py-2 pl-2 pr-3 whitespace-nowrap text-right";
+    tdAct.addEventListener("click", (e) => e.stopPropagation());
+
+    const actWrap = document.createElement("div");
+    actWrap.className = "inline-flex items-center gap-1";
+
+    if (previewMode !== "none") {
+      const viewBtn = document.createElement("button");
+      viewBtn.type = "button";
+      viewBtn.className = "px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600/80 text-[11px] font-bold text-cyan-300 transition";
+      viewBtn.textContent = "보기";
+      viewBtn.addEventListener("click", () => openFilePreviewOrDownload(item.id));
+      actWrap.appendChild(viewBtn);
+    }
+
+    const saveBtn = document.createElement("button");
+    saveBtn.type = "button";
+    saveBtn.className = "px-2 py-0.5 rounded bg-cyan-500/20 hover:bg-cyan-500/35 border border-cyan-400/40 text-[11px] font-extrabold text-cyan-100 transition";
+    saveBtn.textContent = "저장";
+    saveBtn.addEventListener("click", () => triggerSingleDownload(item));
+    actWrap.appendChild(saveBtn);
+
+    tdAct.appendChild(actWrap);
+
+    tr.appendChild(tdChk);
+    tr.appendChild(tdName);
+    tr.appendChild(tdDate);
+    tr.appendChild(tdExt);
+    tr.appendChild(tdSize);
+    tr.appendChild(tdAct);
+    el.fileTableBody.appendChild(tr);
+  });
+
+  syncSelectionControls("file");
+}
+
+function toggleSelectAllFiles(checked) {
+  state.selectedFileIds.clear();
+  if (checked) state.fileItems.forEach(i => state.selectedFileIds.add(i.id));
+  renderFileTable();
+}
+
+function syncSelectionControls(kind) {
+  const items = kind === "media" ? state.mediaItems : state.fileItems;
+  const sel = kind === "media" ? state.selectedMediaIds : state.selectedFileIds;
+  const allChk = kind === "media" ? el.mediaSelectAll : el.fileSelectAll;
+  const dlBtn = kind === "media" ? el.mediaDownloadBtn : el.fileDownloadBtn;
+
+  const total = items.length;
+  const n = sel.size;
+  allChk.checked = total > 0 && n === total;
+  allChk.indeterminate = n > 0 && n < total;
+  dlBtn.disabled = n === 0;
+  dlBtn.textContent = n > 0 ? `선택 다운로드 (${n})` : "선택 다운로드";
+}
+
+// ---------------- 즉시 미리보기 (라이트박스 / PDF / 텍스트 / 오디오) ----------------
+function openMediaLightbox(itemId) {
+  const item = state.mediaItems.find(i => i.id === itemId);
+  if (!item) return;
+
+  state.activePreviewItemId = item.id;
+  state.previewTextContent = "";
+  el.previewCopyTextBtn.classList.add("hidden");
+  el.previewTitle.textContent = `${item.name} (${formatBytes(item.size)})`;
+  el.previewNewTabBtn.href = item.url;
+  el.previewDownloadBtn.onclick = () => triggerSingleDownload(item);
+
+  el.previewStage.innerHTML = "";
+  if (item.isVideo) {
+    const vid = document.createElement("video");
+    vid.src = item.url;
+    vid.controls = true;
+    vid.autoplay = true;
+    vid.playsInline = true;
+    vid.className = "max-w-full max-h-full rounded-xl shadow-2xl bg-black";
+    el.previewStage.appendChild(vid);
+  } else {
+    const img = document.createElement("img");
+    img.src = item.url;
+    img.alt = item.name;
+    img.className = "max-w-full max-h-full object-contain rounded-xl shadow-2xl";
+    el.previewStage.appendChild(img);
+  }
+
+  el.previewModal.classList.remove("hidden");
+  el.previewModal.classList.add("flex");
+}
+
+async function openFilePreviewOrDownload(itemId) {
+  const item = state.fileItems.find(i => i.id === itemId);
+  if (!item) return;
+
+  const mode = getPreviewMode(item);
+  if (mode === "none") {
+    triggerSingleDownload(item);
+    return;
+  }
+
+  if (mode === "pdf") {
+    const win = window.open(item.url, "_blank", "noopener");
+    if (!win) {
+      // 팝업 차단 시 모달 내 PDF 임베드 폴백
+      state.activePreviewItemId = item.id;
+      state.previewTextContent = "";
+      el.previewCopyTextBtn.classList.add("hidden");
+      el.previewTitle.textContent = `${item.name} (${formatBytes(item.size)})`;
+      el.previewNewTabBtn.href = item.url;
+      el.previewDownloadBtn.onclick = () => triggerSingleDownload(item);
+      el.previewStage.innerHTML = "";
+      const iframe = document.createElement("iframe");
+      iframe.src = item.url;
+      iframe.className = "w-full h-full rounded-xl border border-slate-700 bg-white";
+      el.previewStage.appendChild(iframe);
+      el.previewModal.classList.remove("hidden");
+      el.previewModal.classList.add("flex");
+    }
+    return;
+  }
+
+  state.activePreviewItemId = item.id;
+  el.previewTitle.textContent = `${item.name} (${formatBytes(item.size)})`;
+  el.previewNewTabBtn.href = item.url;
+  el.previewDownloadBtn.onclick = () => triggerSingleDownload(item);
+  el.previewStage.innerHTML = "";
+
+  if (mode === "audio") {
+    state.previewTextContent = "";
+    el.previewCopyTextBtn.classList.add("hidden");
+    const box = document.createElement("div");
+    box.className = "w-full max-w-md glass-panel rounded-2xl p-6 text-center space-y-4";
+    const nameEl = document.createElement("div");
+    nameEl.className = "text-sm font-extrabold text-cyan-200 break-all";
+    nameEl.textContent = item.name;
+    const audio = document.createElement("audio");
+    audio.src = item.url;
+    audio.controls = true;
+    audio.autoplay = true;
+    audio.className = "w-full";
+    box.appendChild(nameEl);
+    box.appendChild(audio);
+    el.previewStage.appendChild(box);
+  } else if (mode === "text") {
+    let txt = "";
+    try {
+      txt = await item.blob.text();
+    } catch (_) {
+      txt = "";
+    }
+    state.previewTextContent = txt;
+    el.previewCopyTextBtn.classList.remove("hidden");
+    const pre = document.createElement("pre");
+    pre.className = "w-full h-full overflow-auto rounded-xl bg-[#0B101D] border border-slate-700/90 p-4 text-xs sm:text-sm font-mono text-slate-100 whitespace-pre-wrap break-words";
+    pre.textContent = txt;
+    el.previewStage.appendChild(pre);
+  }
+
+  el.previewModal.classList.remove("hidden");
+  el.previewModal.classList.add("flex");
+}
+
+function closePreviewModal() {
+  el.previewStage.querySelectorAll("video, audio").forEach((m) => {
+    try {
+      m.pause();
+      m.removeAttribute("src");
+      m.load();
+    } catch (_) {}
+  });
+  el.previewStage.innerHTML = "";
+  el.previewModal.classList.add("hidden");
+  el.previewModal.classList.remove("flex");
+  state.activePreviewItemId = null;
+  state.previewTextContent = "";
+}
+
+async function copyPreviewText() {
+  if (!state.previewTextContent) return;
+  const ok = await copyTextToClipboard(state.previewTextContent);
+  if (ok) showToast("복사되었습니다.", "success");
+}
+
+// ---------------- 다운로드 엔진 (PC 폴더 지정 / 모바일 OS 공유 시트 / JSZip 폴백) ----------------
+function triggerSingleDownload(item) {
+  const a = document.createElement("a");
+  a.href = item.url;
+  a.download = item.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+function buildUniqueName(name, usedNames) {
+  const clean = String(name || "file").replace(/[\\/:*?"<>|]/g, "_");
+  if (!usedNames.has(clean)) {
+    usedNames.add(clean);
+    return clean;
+  }
+  const dot = clean.lastIndexOf(".");
+  const base = dot > 0 ? clean.slice(0, dot) : clean;
+  const ext = dot > 0 ? clean.slice(dot) : "";
+  let n = 1;
+  while (usedNames.has(`${base} (${n})${ext}`)) n++;
+  const finalName = `${base} (${n})${ext}`;
+  usedNames.add(finalName);
+  return finalName;
+}
+
+async function downloadAsZipFallback(items) {
+  if (items.length === 1) {
+    triggerSingleDownload(items[0]);
+    showToast("다운로드 완료", "success");
+    return;
+  }
+  if (typeof JSZip === "undefined") {
+    items.forEach((it, idx) => setTimeout(() => triggerSingleDownload(it), idx * 200));
+    return;
+  }
+  showTransferBar(`압축 생성 중 (${items.length}개)...`, 30);
+  try {
+    const zip = new JSZip();
+    const used = new Set();
+    for (const item of items) {
+      zip.file(buildUniqueName(item.name, used), item.blob);
+    }
+    const zipBlob = await zip.generateAsync({ type: "blob" }, (meta) => {
+      showTransferBar(`압축 생성 중 (${items.length}개)...`, Math.round(meta.percent));
+    });
+    const now = new Date();
+    const stamp = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,"0")}${String(now.getDate()).padStart(2,"0")}_${String(now.getHours()).padStart(2,"0")}${String(now.getMinutes()).padStart(2,"0")}${String(now.getSeconds()).padStart(2,"0")}`;
+    const zipUrl = URL.createObjectURL(zipBlob);
+    const a = document.createElement("a");
+    a.href = zipUrl;
+    a.download = `shoong-sync_${stamp}.zip`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(zipUrl), 15000);
+    showToast(`${items.length}개 ZIP 저장 완료`, "success");
+  } catch (_) {
+    showToast("압축 다운로드에 실패했습니다.", "error");
+  } finally {
+    hideTransferBar();
+  }
+}
+
+async function downloadSelectedItems(kind) {
+  const pool = kind === "media" ? state.mediaItems : state.fileItems;
+  const sel = kind === "media" ? state.selectedMediaIds : state.selectedFileIds;
+  const items = pool.filter(i => sel.has(i.id));
+  if (items.length === 0) return;
+
+  // 1. 모바일 (iOS / Android): OS 공유 시트(navigator.share) 우선 → 불가 시 JSZip 폴백
+  if (IS_MOBILE) {
+    if (typeof navigator.share === "function" && typeof navigator.canShare === "function") {
+      try {
+        const files = items.map(it => new File([it.blob], it.name, { type: it.mime || "application/octet-stream" }));
+        if (navigator.canShare({ files })) {
+          await navigator.share({ files });
+          return;
+        }
+      } catch (err) {
+        if (err && err.name === "AbortError") return;
+      }
+    }
+    await downloadAsZipFallback(items);
+    return;
+  }
+
+  // 2. PC (Chrome/Edge): File System Access API 폴더 직접 선택 → 일괄 저장
+  if (typeof window.showDirectoryPicker === "function") {
+    try {
+      const dirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+      const used = new Set();
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const safeName = buildUniqueName(item.name, used);
+        showTransferBar(`폴더 저장 중 · ${safeName}`, Math.round(((i + 1) / items.length) * 100));
+        const fileHandle = await dirHandle.getFileHandle(safeName, { create: true });
+        const writable = await fileHandle.createWritable();
+        try {
+          await writable.write(item.blob);
+          await writable.close();
+        } catch (writeErr) {
+          try { await writable.abort(); } catch (_) {}
+          throw writeErr;
+        }
+      }
+      hideTransferBar();
+      showToast(`${items.length}개 파일 폴더 저장 완료`, "success");
+      return;
+    } catch (err) {
+      hideTransferBar();
+      if (err && err.name === "AbortError") return;
+    }
+  }
+
+  // 3. 미지원 PC 브라우저: JSZip 자동 폴백
+  await downloadAsZipFallback(items);
+}
+
+// ---------------- 새 기기 QR 모달 ----------------
+function openQrModal() {
+  el.qrCanvasBox.innerHTML = "";
+  const url = buildAutoAuthUrl();
+  if (typeof QRCode !== "undefined") {
+    new QRCode(el.qrCanvasBox, {
+      text: url,
+      width: 196,
+      height: 196,
+      colorDark: "#020617",
+      colorLight: "#ffffff",
+      correctLevel: QRCode.CorrectLevel.M
+    });
+  } else {
+    el.qrCanvasBox.textContent = "QR 로딩 실패";
+  }
+  el.qrModal.classList.remove("hidden");
+  el.qrModal.classList.add("flex");
+}
+
+function closeQrModal() {
+  el.qrModal.classList.add("hidden");
+  el.qrModal.classList.remove("flex");
+}
+
+async function copyAutoAuthLink() {
+  const ok = await copyTextToClipboard(buildAutoAuthUrl());
+  if (ok) showToast("자동 접속 링크 복사됨", "success");
+}
+
+// ---------------- 반응형 3분할 ↔ 모바일 상단 탭 전환 ----------------
+function switchMobileTab(tab) {
+  state.mobileTab = tab;
+  document.querySelectorAll("#mobileTabs .mob-tab").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.tab === tab);
+  });
+  applyResponsiveLayout();
+}
+
+function applyResponsiveLayout() {
+  const isDesktop = window.innerWidth >= 1024;
+  if (isDesktop) {
+    el.panelChat.classList.remove("hidden");
+    el.panelChat.classList.add("flex");
+    el.panelRightWrap.classList.remove("hidden", "flex", "flex-col", "flex-1");
+    el.panelRightWrap.classList.add("grid");
+    el.panelMedia.classList.remove("hidden", "flex-1");
+    el.panelMedia.classList.add("flex");
+    el.panelFiles.classList.remove("hidden", "flex-1");
+    el.panelFiles.classList.add("flex");
+    return;
+  }
+
+  // 모바일: 선택된 1개 탭만 전체 높이 표시
+  if (state.mobileTab === "chat") {
+    el.panelChat.classList.remove("hidden");
+    el.panelChat.classList.add("flex", "h-full");
+    el.panelRightWrap.classList.add("hidden");
+    el.panelRightWrap.classList.remove("grid", "flex", "flex-col", "flex-1");
+  } else {
+    el.panelChat.classList.add("hidden");
+    el.panelChat.classList.remove("flex", "h-full");
+    el.panelRightWrap.classList.remove("hidden", "grid");
+    el.panelRightWrap.classList.add("flex", "flex-col", "flex-1", "h-full");
+    if (state.mobileTab === "media") {
+      el.panelMedia.classList.remove("hidden");
+      el.panelMedia.classList.add("flex", "flex-1");
+      el.panelFiles.classList.add("hidden");
+      el.panelFiles.classList.remove("flex", "flex-1");
+    } else {
+      el.panelMedia.classList.add("hidden");
+      el.panelMedia.classList.remove("flex", "flex-1");
+      el.panelFiles.classList.remove("hidden");
+      el.panelFiles.classList.add("flex", "flex-1");
+    }
+  }
+}
+
+// ---------------- 전역 이벤트 (Ctrl+V 캡처, 전체 Drag&Drop, ESC, 복귀 복구) ----------------
+window.addEventListener("resize", applyResponsiveLayout);
+
+document.addEventListener("click", (e) => {
+  if (!el.chatContextMenu.classList.contains("hidden") &&
+      Date.now() - state.contextOpenedAt > 350 &&
+      !el.chatContextMenu.contains(e.target)) {
+    closeChatContextMenu();
+  }
+  if (!el.memoDropdown.classList.contains("hidden") &&
+      !el.memoDropdown.contains(e.target) &&
+      e.target.id !== "memoMenuBtn" &&
+      !e.target.closest("#memoMenuBtn")) {
+    closeMemoDropdown();
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && !el.memoPopupOverlay.classList.contains("hidden")) {
+    e.preventDefault();
+    saveCurrentMemo();
+    return;
+  }
+  if (e.key === "Escape") {
+    closeChatContextMenu();
+    closeMemoDropdown();
+    if (!el.previewModal.classList.contains("hidden")) closePreviewModal();
+    else if (!el.memoPopupOverlay.classList.contains("hidden")) closeMemoPopup();
+    else if (!el.qrModal.classList.contains("hidden")) closeQrModal();
+  }
+});
+
+// 전역 Ctrl+V 화면 캡처 / 파일 붙여넣기
+window.addEventListener("paste", (e) => {
+  if (!state.authenticated) return;
+  if (!el.memoPopupOverlay.classList.contains("hidden")) return;
+
+  const cd = e.clipboardData;
+  if (!cd) return;
+
+  const pastedFiles = [];
+  if (cd.items && cd.items.length > 0) {
+    for (const item of cd.items) {
+      if (item.kind === "file") {
+        const f = item.getAsFile();
+        if (f) {
+          if (!f.name || f.name === "image.png") {
+            const d = new Date();
+            const stamp = `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,"0")}${String(d.getDate()).padStart(2,"0")}_${String(d.getHours()).padStart(2,"0")}${String(d.getMinutes()).padStart(2,"0")}${String(d.getSeconds()).padStart(2,"0")}`;
+            const ext = getFileExt("", f.type) || "png";
+            pastedFiles.push(new File([f], `capture_${stamp}.${ext}`, { type: f.type || "image/png" }));
+          } else {
+            pastedFiles.push(f);
+          }
+        }
+      }
+    }
+  }
+
+  if (pastedFiles.length > 0) {
+    e.preventDefault();
+    enqueueFilesToSend(pastedFiles);
+    showToast(`붙여넣기 파일 ${pastedFiles.length}개 전송`, "success");
+  }
+});
+
+// 전역 화면 어디든 Drag & Drop
+window.addEventListener("dragenter", (e) => {
+  if (!state.authenticated) return;
+  if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes("Files")) return;
+  e.preventDefault();
+  state.dragCounter++;
+  el.globalDropOverlay.classList.remove("hidden");
+  el.globalDropOverlay.classList.add("flex");
+});
+
+window.addEventListener("dragover", (e) => {
+  if (!state.authenticated) return;
+  if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes("Files")) return;
+  e.preventDefault();
+});
+
+window.addEventListener("dragleave", (e) => {
+  if (!state.authenticated) return;
+  state.dragCounter = Math.max(0, state.dragCounter - 1);
+  if (state.dragCounter === 0) {
+    el.globalDropOverlay.classList.add("hidden");
+    el.globalDropOverlay.classList.remove("flex");
+  }
+});
+
+window.addEventListener("drop", (e) => {
+  if (!state.authenticated) return;
+  e.preventDefault();
+  state.dragCounter = 0;
+  el.globalDropOverlay.classList.add("hidden");
+  el.globalDropOverlay.classList.remove("flex");
+  if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+    enqueueFilesToSend(e.dataTransfer.files);
+  }
+});
+
+// 모바일 백그라운드 복귀 시 즉시 채널 복구
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || !state.authenticated || !state.roomTopic) return;
+  const alive = state.clients.filter(c => c.connected).length;
+  if (alive === 0) {
+    for (const entry of state.clients) {
+      try { if (entry.client && !entry.connected) entry.client.reconnect(); } catch (_) {}
+    }
+    if (state.recoveryTimer) clearTimeout(state.recoveryTimer);
+    state.recoveryTimer = setTimeout(() => {
+      if (state.authenticated && state.clients.filter(c => c.connected).length === 0) {
+        for (const entry of state.clients) {
+          try { entry.client.end(true); } catch (_) {}
+        }
+        state.clients = [];
+        spawnBrokers();
+      }
+    }, 2800);
+  } else {
+    announcePresence();
+  }
+});
+
+window.addEventListener("pagehide", () => {
+  publishByeSync();
+  revokeAllObjectUrls();
+});
+
+// ---------------- 부트스트랩 (최초 1회 인증 후 영구 자동 통과) ----------------
+(async function bootstrap() {
+  const targetHash = ALLOWED_PIN_HASH.toLowerCase();
+
+  // 1. 새 기기 QR 스캔(#auth=<hash>) 자동 인증 체크
+  const hashStr = window.location.hash || "";
+  const match = hashStr.match(/auth=([0-9a-fA-F]{64})/);
+  if (match && match[1].toLowerCase() === targetHash) {
+    try { localStorage.setItem(AUTH_STORAGE_KEY, targetHash); } catch (_) {}
+    try { window.history.replaceState({}, document.title, window.location.pathname + window.location.search); } catch (_) {}
+    await enterAuthorizedHub();
+    return;
+  }
+
+  // 2. 기존 인증 캐시 확인 (잠금 화면 없이 즉시 진입)
+  let saved = "";
+  try { saved = (localStorage.getItem(AUTH_STORAGE_KEY) || "").toLowerCase(); } catch (_) {}
+  if (saved === targetHash) {
+    await enterAuthorizedHub();
+    return;
+  }
+
+  // 3. 최초 미인증 기기 → 잠금 화면 표시
+  showLockScreen();
+})();
+</script>
+</body>
+</html>

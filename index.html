@@ -1244,23 +1244,62 @@
         `
       },
       {
-        id: "14",
-        title: "14. 준비 중 (빈 슬롯)",
-        category: "all",
-        keywords: "준비 중 빈 슬롯 coming soon 예비 도구",
-        badge: "COMING SOON",
-        cardClass: "card-dashed",
-        path: "./slot-14.html",
-        isDirectLink: false,
-        shellType: "local",
-        desc: "새로운 유틸리티 도구가 추가될 예정인 예비 슬롯입니다.",
-        engine: "Coming Soon",
-        inputSpec: "추후 공개",
-        outputSpec: "추후 공개",
+        id: "shoong-sync",
+        title: "14. 슝-싱크 (개인용 통합 공유)",
+        category: "ai",
+        keywords: "슝-싱크 shoong sync 개인 통합 공유 클립보드 채팅 사진 동영상 파일 메모장 WebRTC P2P MQTT 동기화",
+        badge: "LIVE",
+        cardClass: "card-neon-cyan-pink",
+        path: "./shoong-sync.html",
+        isDirectLink: true,
+        desc: "내 기기 간 실시간 채팅·클립보드, 사진·영상 갤러리, 파일 전송, 독립 메모장을 한 화면에서 자동 동기화합니다.",
+        engine: "3중 MQTT WSS + WebRTC P2P + AES-GCM",
+        inputSpec: "텍스트, 캡처, 사진·영상, 모든 파일",
+        outputSpec: "폴더 일괄 저장 / OS 공유 / ZIP",
         svg: `
           <svg viewBox="0 0 210 96" class="w-full h-[88px] max-w-[215px]" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <rect x="65" y="18" width="80" height="60" rx="14" fill="rgba(15, 23, 42, 0.45)" stroke="#64748B" stroke-width="1.8" stroke-dasharray="5 4"/>
-            <path d="M105 36 V60 M93 48 H117" stroke="#94A3B8" stroke-width="2.6" stroke-linecap="round"/>
+            <defs>
+              <linearGradient id="ssFrameGrad" x1="24" y1="14" x2="186" y2="82" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#22D3EE"/>
+                <stop offset="0.52" stop-color="#818CF8"/>
+                <stop offset="1" stop-color="#F43F5E"/>
+              </linearGradient>
+              <linearGradient id="ssBoltGrad" x1="92" y1="24" x2="118" y2="72" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#38BDF8"/>
+                <stop offset="1" stop-color="#F472B6"/>
+              </linearGradient>
+            </defs>
+            <!-- 외곽 3분할 허브 프레임 -->
+            <rect x="26" y="14" width="158" height="68" rx="12" fill="#0F172A" stroke="url(#ssFrameGrad)" stroke-width="2.1"/>
+            <!-- 중앙 수직 분할선 (좌 50% 채팅 / 우 50% 상하 2분할) -->
+            <line x1="105" y1="16" x2="105" y2="80" stroke="#334155" stroke-width="1.5"/>
+            <line x1="105" y1="48" x2="182" y2="48" stroke="#334155" stroke-width="1.5"/>
+
+            <!-- 좌측: 채팅 말풍선 -->
+            <rect x="34" y="23" width="44" height="12" rx="4" fill="#164E63" stroke="#22D3EE" stroke-width="1.2"/>
+            <rect x="39" y="27.5" width="28" height="3" rx="1.5" fill="#A5F3FC"/>
+            <rect x="52" y="40" width="45" height="12" rx="4" fill="#3B0764" stroke="#F472B6" stroke-width="1.2"/>
+            <rect x="58" y="44.5" width="30" height="3" rx="1.5" fill="#FBCFE8"/>
+            <rect x="34" y="57" width="38" height="12" rx="4" fill="#1E293B" stroke="#38BDF8" stroke-width="1.2"/>
+            <rect x="39" y="61.5" width="24" height="3" rx="1.5" fill="#7DD3FC"/>
+
+            <!-- 우측 상단: 미디어 갤러리 썸네일 격자 -->
+            <rect x="113" y="22" width="20" height="18" rx="3.5" fill="#1E293B" stroke="#F472B6" stroke-width="1.3"/>
+            <circle cx="119" cy="27.5" r="2" fill="#FEF08A"/>
+            <path d="M115 38 L121 31 L126 35 L131 32 L132 38 Z" fill="#F472B6" opacity="0.75"/>
+            <rect x="137" y="22" width="20" height="18" rx="3.5" fill="#1E293B" stroke="#38BDF8" stroke-width="1.3"/>
+            <polygon points="145,27 145,35 152,31" fill="#22D3EE"/>
+            <rect x="161" y="22" width="16" height="18" rx="3.5" fill="#1E293B" stroke="#818CF8" stroke-width="1.3"/>
+
+            <!-- 우측 하단: 파일 목록 행 -->
+            <rect x="113" y="55" width="64" height="6" rx="2.5" fill="#1E293B" stroke="#38BDF8" stroke-width="1"/>
+            <rect x="116" y="57" width="30" height="2" rx="1" fill="#7DD3FC"/>
+            <rect x="113" y="66" width="64" height="6" rx="2.5" fill="#1E293B" stroke="#818CF8" stroke-width="1"/>
+            <rect x="116" y="68" width="24" height="2" rx="1" fill="#C4B5FD"/>
+
+            <!-- 중앙 슝-싱크 번개 심볼 -->
+            <circle cx="105" cy="48" r="13" fill="#070A12" stroke="url(#ssBoltGrad)" stroke-width="2"/>
+            <path d="M107 39 L99 49 H105 L103 57 L111 47 H105 Z" fill="url(#ssBoltGrad)"/>
           </svg>
         `
       },
